@@ -1,0 +1,6 @@
+{
+  "name": "Mella",
+  "description": "Bilingual location-based Ethiopian marketplace for products, services, properties, vehicles, local businesses, and jobs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
