@@ -44,8 +44,11 @@ import kotlinx.coroutines.launch
 
 data class MellaUiState(
     val isLoading: Boolean = true,
+    val isSignedIn: Boolean = true,
     val language: AppLanguage = AppLanguage.EN,
     val activeLocation: EthiopianLocation = ETHIOPIAN_LOCATIONS.first(),
+    val resolvedPlaceShort: String? = null,
+    val resolvedPlaceFull: String? = null,
     val userCoords: Pair<Double, Double>? = null,
     val gpsStatus: GpsStatus = GpsStatus.PERMISSION_REQUIRED,
     val isUsingGps: Boolean = false,
@@ -73,6 +76,8 @@ private data class FilterState(
     val sort: SortOrder = SortOrder.POPULAR,
     val maxPrice: Long? = null,
     val gpsCoords: Pair<Double, Double>? = null,
+    val resolvedPlaceShort: String? = null,
+    val resolvedPlaceFull: String? = null,
     val gpsStatus: GpsStatus = GpsStatus.PERMISSION_REQUIRED,
     val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY
 )
@@ -185,8 +190,11 @@ class MellaViewModel(
             }
 
             QuadState(
+                isSignedIn = prefs.isSignedIn,
                 language = prefs.language,
                 activeLocation = location,
+                resolvedPlaceShort = filter.resolvedPlaceShort,
+                resolvedPlaceFull = filter.resolvedPlaceFull,
                 gpsCoords = filter.gpsCoords,
                 gpsStatus = filter.gpsStatus,
                 usingEthiopiaGps = liveEthiopiaCoords != null,
@@ -206,8 +214,11 @@ class MellaViewModel(
     ) { core, convs, txs, notifs, (reports, profile) ->
         MellaUiState(
             isLoading = false,
+            isSignedIn = core.isSignedIn,
             language = core.language,
             activeLocation = core.activeLocation,
+            resolvedPlaceShort = core.resolvedPlaceShort,
+            resolvedPlaceFull = core.resolvedPlaceFull,
             userCoords = core.gpsCoords,
             gpsStatus = core.gpsStatus,
             isUsingGps = core.usingEthiopiaGps,
@@ -231,8 +242,11 @@ class MellaViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MellaUiState())
 
     private data class QuadState(
+        val isSignedIn: Boolean,
         val language: AppLanguage,
         val activeLocation: EthiopianLocation,
+        val resolvedPlaceShort: String?,
+        val resolvedPlaceFull: String?,
         val gpsCoords: Pair<Double, Double>?,
         val gpsStatus: GpsStatus,
         val usingEthiopiaGps: Boolean,
@@ -280,16 +294,27 @@ class MellaViewModel(
         }
     }
 
-    private fun applyGpsFix(coords: Pair<Double, Double>, silent: Boolean) {
+    private suspend fun applyGpsFix(coords: Pair<Double, Double>, silent: Boolean) {
         val inEthiopia = isWithinEthiopia(coords.first, coords.second)
         val status = if (inEthiopia) GpsStatus.LOCKED_ETHIOPIA else GpsStatus.OUTSIDE_ETHIOPIA
-        filterState.value = filterState.value.copy(gpsCoords = coords, gpsStatus = status)
+        val geocoded = locationHelper.reverseGeocodePlace(coords.first, coords.second)
+        val fallbackNearest = if (inEthiopia) nearestEthiopianLocation(coords.first, coords.second) else null
+        val shortName = geocoded?.shortName ?: fallbackNearest?.areaEn
+        val fullName = geocoded?.fullLabel ?: fallbackNearest?.let { "${it.areaEn}, ${it.cityEn}" }
+
+        filterState.value = filterState.value.copy(
+            gpsCoords = coords,
+            resolvedPlaceShort = shortName,
+            resolvedPlaceFull = fullName,
+            gpsStatus = status
+        )
         if (!silent) {
-            if (inEthiopia) {
-                val nearest = nearestEthiopianLocation(coords.first, coords.second)
-                emitToast("GPS locked near ${nearest.areaEn}, ${nearest.cityEn}")
+            if (shortName != null) {
+                emitToast("Location updated: $shortName")
+            } else if (inEthiopia) {
+                emitToast("GPS locked in Ethiopia")
             } else {
-                emitToast("GPS outside Ethiopia — showing ${uiState.value.activeLocation.areaEn}")
+                emitToast("GPS detected outside Ethiopia")
             }
         }
     }
@@ -339,7 +364,12 @@ class MellaViewModel(
 
     fun selectLocation(location: EthiopianLocation) {
         locationJob?.cancel()
-        filterState.value = filterState.value.copy(gpsCoords = null, gpsStatus = GpsStatus.PERMISSION_REQUIRED)
+        filterState.value = filterState.value.copy(
+            gpsCoords = null,
+            resolvedPlaceShort = null,
+            resolvedPlaceFull = null,
+            gpsStatus = GpsStatus.PERMISSION_REQUIRED
+        )
         viewModelScope.launch {
             repository.setActiveLocation(location.id)
             emitToast("Location set to ${location.areaEn}, ${location.cityEn}")
@@ -565,6 +595,36 @@ class MellaViewModel(
                 )
             )
             emitToast("Profile saved")
+        }
+    }
+
+    fun updateProfileAvatar(uri: String) {
+        val current = uiState.value.profile
+        viewModelScope.launch {
+            repository.saveProfile(current.copy(avatarUri = uri))
+            emitToast("Profile photo updated")
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            repository.setSignedIn(false)
+            emitToast("Signed out")
+        }
+    }
+
+    fun signIn(displayName: String, storeName: String, phoneEt: String) {
+        val current = uiState.value.profile
+        viewModelScope.launch {
+            repository.saveProfile(
+                current.copy(
+                    displayName = displayName.trim().ifBlank { current.displayName },
+                    storeName = storeName.trim().ifBlank { current.storeName },
+                    phoneEt = if (phoneEt.isNotBlank()) formatEthiopianPhone(phoneEt) else current.phoneEt
+                )
+            )
+            repository.setSignedIn(true)
+            emitToast("Welcome back to Mella!")
         }
     }
 

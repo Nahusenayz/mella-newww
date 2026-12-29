@@ -26,7 +26,7 @@ import com.example.data.model.UserProfileEntity
         NotificationEntity::class,
         UserProfileEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class MellaDatabase : RoomDatabase() {

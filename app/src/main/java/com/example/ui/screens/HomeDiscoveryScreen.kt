@@ -66,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.model.AppLanguage
 import com.example.data.model.GpsStatus
 import com.example.data.model.ListingCategory
@@ -113,11 +115,12 @@ fun HomeDiscoveryScreen(
     var showNotificationsSheet by remember { mutableStateOf(false) }
     val unreadNotifs = state.notifications.count { !it.isRead }
 
-    val cityTitle = if (state.language == AppLanguage.AM) {
-        state.activeLocation.areaAm
-    } else {
-        state.activeLocation.areaEn
-    }
+    val cityTitle = state.resolvedPlaceShort?.takeIf { it.isNotBlank() }
+        ?: if (state.language == AppLanguage.AM) {
+            state.activeLocation.areaAm
+        } else {
+            state.activeLocation.areaEn
+        }
 
     LazyColumn(
         modifier = Modifier
@@ -125,7 +128,7 @@ fun HomeDiscoveryScreen(
             .background(MellaBackground),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        // Header greeting, EN/አማ pill, notification bell
+        // Header Mella brand icon, greeting, EN/አማ pill, notification bell
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -143,20 +146,13 @@ fun HomeDiscoveryScreen(
                         .padding(end = 8.dp)
                         .testTag("header_profile_button")
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    AsyncImage(
+                        model = R.drawable.ic_mella_brand_logo,
+                        contentDescription = "Mella logo",
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(BerryMagentaBlush)
-                    ) {
-                        Text(
-                            text = state.profile.displayName.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BerryMagenta,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "${strings.greetingPrefix}, ${state.profile.displayName}",
@@ -226,12 +222,16 @@ fun HomeDiscoveryScreen(
                     GpsStatus.LOCKED_ETHIOPIA -> Triple(
                         FreshEmeraldSoft,
                         DarkTeal,
-                        "GPS Live · ${state.userCoords?.let { formatCoordinatesShort(it.first, it.second) } ?: ""} • ${state.radarListings.size} nearby"
+                        "GPS Live · ${state.resolvedPlaceFull ?: state.userCoords?.let { formatCoordinatesShort(it.first, it.second) } ?: ""} • ${state.radarListings.size} nearby"
                     )
                     GpsStatus.OUTSIDE_ETHIOPIA -> Triple(
                         BerryMagentaBlush,
                         BerryMagenta,
-                        "GPS outside Ethiopia • Viewing ${state.activeLocation.areaEn}"
+                        if (state.resolvedPlaceFull != null) {
+                            "GPS: ${state.resolvedPlaceFull} (outside Ethiopia)"
+                        } else {
+                            "GPS outside Ethiopia • Viewing ${state.activeLocation.areaEn}"
+                        }
                     )
                     GpsStatus.SEARCHING -> Triple(
                         MellaSurfaceSubtle,

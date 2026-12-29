@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HomeRepairService
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Star
@@ -46,8 +47,8 @@ import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -549,7 +550,7 @@ fun MellaBottomBar(
         Triple(MellaTab.MESSAGES, strings.navMessages, Pair(Icons.Filled.Mail, Icons.Outlined.MailOutline)),
         Triple(MellaTab.MAP, strings.navMap, Pair(Icons.Filled.Search, Icons.Outlined.Search)),
         Triple(MellaTab.SAVED, strings.navSaved, Pair(Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder)),
-        Triple(MellaTab.STORE, strings.navStore, Pair(Icons.Filled.Storefront, Icons.Outlined.Storefront))
+        Triple(MellaTab.STORE, strings.navStore, Pair(Icons.Filled.Person, Icons.Outlined.PersonOutline))
     )
     Surface(
         color = MellaSurface,
@@ -638,7 +639,7 @@ fun MellaNavigationRail(
         Triple(MellaTab.MESSAGES, strings.navMessages, Pair(Icons.Filled.Mail, Icons.Outlined.MailOutline)),
         Triple(MellaTab.MAP, strings.navMap, Pair(Icons.Filled.Search, Icons.Outlined.Search)),
         Triple(MellaTab.SAVED, strings.navSaved, Pair(Icons.Filled.Favorite, Icons.Outlined.FavoriteBorder)),
-        Triple(MellaTab.STORE, strings.navStore, Pair(Icons.Filled.Storefront, Icons.Outlined.Storefront))
+        Triple(MellaTab.STORE, strings.navStore, Pair(Icons.Filled.Person, Icons.Outlined.PersonOutline))
     )
     NavigationRail(containerColor = MellaSurface) {
         Spacer(Modifier.height(16.dp))

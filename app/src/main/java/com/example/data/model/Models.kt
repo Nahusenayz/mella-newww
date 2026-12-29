@@ -197,6 +197,7 @@ data class UserProfileEntity(
     val displayName: String = "Selamawit",
     val storeName: String = "Selam Store",
     val phoneEt: String = "+251 911 234 567",
+    val avatarUri: String = "",
     val isBusinessAccount: Boolean = true,
     val isVerified: Boolean = true,
     val verificationStatus: String = "verified",

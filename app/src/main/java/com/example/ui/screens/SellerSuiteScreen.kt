@@ -1,8 +1,13 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,25 +26,32 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +60,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.model.AppLanguage
 import com.example.data.model.ListingWithDistance
 import com.example.data.model.SellerTimeframe
@@ -59,6 +74,7 @@ import com.example.data.model.formatEtb
 import com.example.i18n.MellaCopy
 import com.example.ui.MellaUiState
 import com.example.ui.components.SellerGridCard
+import com.example.ui.components.VerifiedBadge
 import com.example.ui.theme.BerryMagenta
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DarkTeal
@@ -73,11 +89,17 @@ import com.example.ui.theme.MellaSurface
 import com.example.ui.theme.MellaSurfaceSubtle
 import com.example.ui.theme.VibrantViolet
 import com.example.ui.theme.VibrantVioletSoft
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Seller Suite dashboard directly inspired by Attachment 1:
- * Jewel-toned analytics trio (Deep Indigo, Dark Teal, Vibrant Violet), Earnings card with mini bar chart,
- * History rows, and expandable 2-column "My Listings" scrim photo grid.
+ * Combined Profile & Seller Store Hub:
+ * - Profile card with photo picker (zero-permission Android Photo Picker), verified badge,
+ *   account/admin settings shortcut, and Log Out action with confirmation dialog.
+ * - Full Store analytics trio (Deep Indigo, Dark Teal, Vibrant Violet), Earnings card with
+ *   mini bar chart, Create Listing button, History rows, and expandable "My Listings" scrim grid.
  */
 @Composable
 fun SellerSuiteScreen(
@@ -86,10 +108,37 @@ fun SellerSuiteScreen(
     onSetTimeframe: (SellerTimeframe) -> Unit,
     onCreateListing: () -> Unit,
     onOpenListing: (ListingWithDistance) -> Unit,
-    onOpenAccount: () -> Unit
+    onOpenAccount: () -> Unit,
+    onUpdateAvatar: (String) -> Unit,
+    onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showTimeframeMenu by remember { mutableStateOf(false) }
     var expandMyProducts by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
+
+    val isAmharic = state.language == AppLanguage.AM
+
+    // Copy the picked image into internal app storage so it persists across restarts on API 23+.
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val persistedUri = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dest = File(context.filesDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (dest.exists() && dest.length() > 0L) Uri.fromFile(dest).toString() else uri.toString()
+                    }.getOrDefault(uri.toString())
+                }
+                onUpdateAvatar(persistedUri)
+            }
+        }
+    }
 
     val txSuccessRate = if (state.sellerTimeframe == SellerTimeframe.MONTHLY) "97.7%" else "98.4%"
     val txCount = if (state.sellerTimeframe == SellerTimeframe.MONTHLY) "142" else "38"
@@ -106,61 +155,289 @@ fun SellerSuiteScreen(
         listOf(0.55f, 0.42f, 0.88f, 0.64f, 0.76f, 0.50f, 0.92f)
     }
 
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            title = {
+                Text(
+                    text = if (isAmharic) "ከመለያ መውጣት" else "Log Out of Mella?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = InkPrimary
+                )
+            },
+            text = {
+                Text(
+                    text = if (isAmharic) {
+                        "እንደገና መግባት ይችላሉ፤ የተቀመጡ ማስታወቂያዎችዎ እና መረጃዎችዎ ደህና ሆነው ይቆያሉ።"
+                    } else {
+                        "You can sign back in anytime. Your saved listings and store settings stay intact."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralAlert),
+                    modifier = Modifier.testTag("confirm_logout_button")
+                ) {
+                    Text(if (isAmharic) "ውጣ" else "Log Out")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
+                    Text(if (isAmharic) "ይቅር" else "Cancel", color = InkSecondary)
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MellaBackground),
         contentPadding = PaddingValues(bottom = 28.dp)
     ) {
-        // Header: Hi, Selam Store + settings + avatar
+        // Screen Title Header
         item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 8.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (state.language == AppLanguage.AM) "የመደብር ማዕከል" else "MELLA SELLER STUDIO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${strings.sellerGreetingPrefix}, ${state.profile.storeName}",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onOpenAccount,
-                        modifier = Modifier.testTag("seller_account_button")
+                Text(
+                    text = if (isAmharic) "መገለጫ እና መደብር" else "PROFILE & STORE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkMuted,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${strings.sellerGreetingPrefix}, ${state.profile.displayName.ifBlank { state.profile.storeName }}",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = InkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Profile Card with avatar picker, identity details, settings/admin & log out
+        item {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MellaSurface,
+                border = BorderStroke(1.dp, MellaBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .minimumInteractiveComponentSize()
+                                .clickable {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                                .testTag("profile_avatar_picker")
+                        ) {
+                            if (state.profile.avatarUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = state.profile.avatarUri,
+                                    contentDescription = if (isAmharic) "የመገለጫ ፎቶ" else "Profile photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .align(Alignment.Center)
+                                        .clip(CircleShape)
+                                        .border(2.dp, VibrantViolet.copy(alpha = 0.35f), CircleShape)
+                                )
+                            } else {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(76.dp)
+                                        .align(Alignment.Center)
+                                        .clip(CircleShape)
+                                        .background(VibrantVioletSoft)
+                                        .border(2.dp, VibrantViolet.copy(alpha = 0.28f), CircleShape)
+                                ) {
+                                    Text(
+                                        text = state.profile.displayName
+                                            .ifBlank { state.profile.storeName }
+                                            .take(1)
+                                            .uppercase(),
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        color = VibrantViolet,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .align(Alignment.BottomEnd)
+                                    .clip(CircleShape)
+                                    .background(VibrantViolet)
+                                    .border(2.dp, Color.White, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CameraAlt,
+                                    contentDescription = if (isAmharic) "የመገለጫ ፎቶ ጨምር" else "Add profile photo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = state.profile.displayName.ifBlank { state.profile.storeName },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = InkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.Storefront,
+                                    contentDescription = null,
+                                    tint = VibrantViolet,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = state.profile.storeName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (state.profile.phoneEt.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Phone,
+                                        contentDescription = null,
+                                        tint = InkMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = state.profile.phoneEt,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InkMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (state.profile.isVerified) {
+                                Spacer(Modifier.height(6.dp))
+                                VerifiedBadge(label = strings.verifiedSeller)
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    TextButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("change_profile_photo_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = strings.accountSettings,
-                            tint = InkSecondary
+                            imageVector = Icons.Filled.CameraAlt,
+                            contentDescription = null,
+                            tint = VibrantViolet,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (state.profile.avatarUri.isBlank()) {
+                                if (isAmharic) "የመገለጫ ፎቶ ጨምር" else "Add Profile Photo"
+                            } else {
+                                if (isAmharic) "የመገለጫ ፎቶ ቀይር" else "Change Profile Photo"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VibrantViolet
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(VibrantVioletSoft)
-                            .clickable { onOpenAccount() }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = state.profile.storeName.take(1).uppercase(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = VibrantViolet,
-                            fontWeight = FontWeight.Bold
-                        )
+                        OutlinedButton(
+                            onClick = onOpenAccount,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MellaBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("seller_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = InkPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isAmharic) "ቅንብሮች" else "Settings",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = InkPrimary,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showSignOutDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("logout_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                tint = CoralAlert,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (isAmharic) "ውጣ" else "Log Out",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = CoralAlert,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -191,7 +468,7 @@ fun SellerSuiteScreen(
                             .testTag("seller_timeframe_button")
                     ) {
                         Text(
-                            text = if (state.language == AppLanguage.AM) state.sellerTimeframe.labelAm else state.sellerTimeframe.labelEn,
+                            text = if (isAmharic) state.sellerTimeframe.labelAm else state.sellerTimeframe.labelEn,
                             style = MaterialTheme.typography.labelLarge,
                             color = InkPrimary
                         )
@@ -208,7 +485,7 @@ fun SellerSuiteScreen(
                     ) {
                         SellerTimeframe.entries.forEach { tf ->
                             DropdownMenuItem(
-                                text = { Text(if (state.language == AppLanguage.AM) tf.labelAm else tf.labelEn) },
+                                text = { Text(if (isAmharic) tf.labelAm else tf.labelEn) },
                                 onClick = {
                                     onSetTimeframe(tf)
                                     showTimeframeMenu = false
@@ -220,7 +497,7 @@ fun SellerSuiteScreen(
             }
         }
 
-        // Jewel-toned Analytics Trio (Attachment 1 signature!)
+        // Jewel-toned Analytics Trio
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -261,7 +538,7 @@ fun SellerSuiteScreen(
             }
         }
 
-        // Earnings card with mini bar chart (Attachment 1)
+        // Earnings card with mini bar chart
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -406,7 +683,7 @@ fun SellerSuiteScreen(
             }
         }
 
-        // Expandable "My Listings" bottom-sheet-style surface (Attachment 1 right phone!)
+        // Expandable "My Listings" scrim photo grid
         item {
             Spacer(Modifier.height(14.dp))
             Surface(
@@ -432,6 +709,7 @@ fun SellerSuiteScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(12.dp))
                             .clickable { expandMyProducts = !expandMyProducts }
                             .padding(vertical = 4.dp)

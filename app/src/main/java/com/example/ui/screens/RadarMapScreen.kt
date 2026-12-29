@@ -381,8 +381,9 @@ fun RadarMapScreen(
                             )
                         }
                         Text(
-                            text = if (state.isUsingGps) "GPS · ${state.activeLocation.displayName(state.language)}"
-                            else state.activeLocation.displayName(state.language),
+                            text = state.resolvedPlaceFull?.takeIf { it.isNotBlank() }
+                                ?: if (state.isUsingGps) "GPS · ${state.activeLocation.displayName(state.language)}"
+                                else state.activeLocation.displayName(state.language),
                             style = MaterialTheme.typography.titleSmall,
                             color = InkPrimary,
                             maxLines = 1,

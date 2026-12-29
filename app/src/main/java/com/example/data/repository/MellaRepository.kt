@@ -46,6 +46,7 @@ class MellaRepository(
     suspend fun setLanguage(language: AppLanguage) = prefs.setLanguage(language)
     suspend fun setActiveLocation(locationId: String) = prefs.setActiveLocation(locationId)
     suspend fun setRadiusKm(radiusKm: Int) = prefs.setRadiusKm(radiusKm)
+    suspend fun setSignedIn(signedIn: Boolean) = prefs.setSignedIn(signedIn)
 
     suspend fun ensureSeeded() {
         if (dao.countListings() > 0) return

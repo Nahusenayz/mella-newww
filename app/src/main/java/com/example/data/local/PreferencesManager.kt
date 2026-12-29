@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -16,13 +17,15 @@ private val Context.mellaDataStore: DataStore<Preferences> by preferencesDataSto
 data class MellaPreferences(
     val language: AppLanguage = AppLanguage.EN,
     val activeLocationId: String = "bole",
-    val radiusKm: Int = 10
+    val radiusKm: Int = 10,
+    val isSignedIn: Boolean = true
 )
 
 class PreferencesManager(private val context: Context) {
     private val languageKey = stringPreferencesKey("language_code")
     private val locationKey = stringPreferencesKey("active_location_id")
     private val radiusKey = intPreferencesKey("radius_km")
+    private val signedInKey = booleanPreferencesKey("is_signed_in")
 
     val preferences: Flow<MellaPreferences> = context.mellaDataStore.data.map { prefs ->
         val langCode = prefs[languageKey] ?: AppLanguage.EN.code
@@ -30,7 +33,8 @@ class PreferencesManager(private val context: Context) {
         MellaPreferences(
             language = lang,
             activeLocationId = prefs[locationKey] ?: "bole",
-            radiusKm = prefs[radiusKey] ?: 10
+            radiusKm = prefs[radiusKey] ?: 10,
+            isSignedIn = prefs[signedInKey] ?: true
         )
     }
 
@@ -44,5 +48,9 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setRadiusKm(radiusKm: Int) {
         context.mellaDataStore.edit { it[radiusKey] = radiusKm }
+    }
+
+    suspend fun setSignedIn(signedIn: Boolean) {
+        context.mellaDataStore.edit { it[signedInKey] = signedIn }
     }
 }
