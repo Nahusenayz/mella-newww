@@ -7,6 +7,7 @@ import com.example.data.model.AppLanguage
 import com.example.data.model.ConversationEntity
 import com.example.data.model.ETHIOPIAN_LOCATIONS
 import com.example.data.model.EthiopianLocation
+import com.example.data.model.GpsStatus
 import com.example.data.model.ListingCategory
 import com.example.data.model.ListingEntity
 import com.example.data.model.ListingWithDistance
@@ -21,9 +22,11 @@ import com.example.data.model.UserProfileEntity
 import com.example.data.model.approximatePropertyCoordinates
 import com.example.data.model.formatEthiopianPhone
 import com.example.data.model.haversineKm
+import com.example.data.model.isWithinEthiopia
 import com.example.data.model.nearestEthiopianLocation
 import com.example.data.repository.MellaRepository
 import com.example.location.LocationHelper
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +35,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +47,7 @@ data class MellaUiState(
     val language: AppLanguage = AppLanguage.EN,
     val activeLocation: EthiopianLocation = ETHIOPIAN_LOCATIONS.first(),
     val userCoords: Pair<Double, Double>? = null,
+    val gpsStatus: GpsStatus = GpsStatus.PERMISSION_REQUIRED,
     val isUsingGps: Boolean = false,
     val radiusKm: Int = 10,
     val selectedCategory: ListingCategory = ListingCategory.ALL,
@@ -67,9 +73,17 @@ private data class FilterState(
     val sort: SortOrder = SortOrder.POPULAR,
     val maxPrice: Long? = null,
     val gpsCoords: Pair<Double, Double>? = null,
+    val gpsStatus: GpsStatus = GpsStatus.PERMISSION_REQUIRED,
     val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY
 )
 
+private data class SpatialQueryKey(
+    val originLat: Double,
+    val originLng: Double,
+    val radiusKm: Int
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class MellaViewModel(
     private val repository: MellaRepository,
     private val locationHelper: LocationHelper
@@ -91,20 +105,38 @@ class MellaViewModel(
         .flatMapLatest { id -> if (id != null) repository.observeMessages(id) else flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Real-time spatial SQL bounding-box query driven directly by live GPS coordinates & radius.
+    private val spatialQueryKey = combine(repository.preferences, filterState) { prefs, filter ->
+        val fallback = ETHIOPIAN_LOCATIONS.firstOrNull { it.id == prefs.activeLocationId }
+            ?: ETHIOPIAN_LOCATIONS.first()
+        val liveEt = filter.gpsCoords?.takeIf { isWithinEthiopia(it.first, it.second) }
+        val lat = liveEt?.first ?: fallback.lat
+        val lng = liveEt?.second ?: fallback.lng
+        SpatialQueryKey(lat, lng, prefs.radiusKm)
+    }.distinctUntilChanged()
+
+    private val nearbyBoundsListings = spatialQueryKey
+        .flatMapLatest { key ->
+            repository.observeNearbyListings(key.originLat, key.originLng, key.radiusKm.toDouble())
+                .map { entities -> key to entities }
+        }
+
     val uiState: StateFlow<MellaUiState> = combine(
         combine(
             repository.listings,
+            nearbyBoundsListings,
             repository.favorites,
             repository.preferences,
             filterState
-        ) { listings, favorites, prefs, filter ->
+        ) { listings, (spatialKey, boundsEntities), favorites, prefs, filter ->
             val favSet = favorites.map { it.listingId }.toSet()
-            val location = filter.gpsCoords?.let { (lat, lng) ->
+            val liveEthiopiaCoords = filter.gpsCoords?.takeIf { isWithinEthiopia(it.first, it.second) }
+            val location = liveEthiopiaCoords?.let { (lat, lng) ->
                 nearestEthiopianLocation(lat, lng)
             } ?: ETHIOPIAN_LOCATIONS.firstOrNull { it.id == prefs.activeLocationId }
                 ?: ETHIOPIAN_LOCATIONS.first()
-            val originLat = filter.gpsCoords?.first ?: location.lat
-            val originLng = filter.gpsCoords?.second ?: location.lng
+            val originLat = spatialKey.originLat
+            val originLng = spatialKey.originLng
 
             val mapped = listings.map { entity ->
                 ListingWithDistance(
@@ -114,7 +146,19 @@ class MellaViewModel(
                 )
             }
 
-            // Public discovery and radar feeds only show active listings; Admin sees allListings.
+            // Refine bounding-box SQL results with exact Haversine distance filtering.
+            val radar = boundsEntities.map { entity ->
+                ListingWithDistance(
+                    listing = entity,
+                    distanceKm = haversineKm(originLat, originLng, entity.approxLat, entity.approxLng),
+                    isFavorite = favSet.contains(entity.id)
+                )
+            }.filter { item ->
+                (filter.category == ListingCategory.ALL || item.listing.categoryKey == filter.category.key) &&
+                    item.distanceKm <= prefs.radiusKm.toDouble()
+            }.sortedBy { it.distanceKm }
+
+            // Public discovery only shows active listings; Admin Console reads allListings.
             val activeOnly = mapped.filter { it.listing.status == "active" }
 
             val query = filter.query.trim().lowercase()
@@ -140,15 +184,12 @@ class MellaViewModel(
                 }
             }
 
-            val radar = activeOnly.filter { item ->
-                (filter.category == ListingCategory.ALL || item.listing.categoryKey == filter.category.key) &&
-                    item.distanceKm <= prefs.radiusKm.toDouble()
-            }.sortedBy { it.distanceKm }
-
             QuadState(
                 language = prefs.language,
                 activeLocation = location,
                 gpsCoords = filter.gpsCoords,
+                gpsStatus = filter.gpsStatus,
+                usingEthiopiaGps = liveEthiopiaCoords != null,
                 radiusKm = prefs.radiusKm,
                 filter = filter,
                 all = mapped,
@@ -168,7 +209,8 @@ class MellaViewModel(
             language = core.language,
             activeLocation = core.activeLocation,
             userCoords = core.gpsCoords,
-            isUsingGps = core.gpsCoords != null,
+            gpsStatus = core.gpsStatus,
+            isUsingGps = core.usingEthiopiaGps,
             radiusKm = core.radiusKm,
             selectedCategory = core.filter.category,
             searchQuery = core.filter.query,
@@ -192,6 +234,8 @@ class MellaViewModel(
         val language: AppLanguage,
         val activeLocation: EthiopianLocation,
         val gpsCoords: Pair<Double, Double>?,
+        val gpsStatus: GpsStatus,
+        val usingEthiopiaGps: Boolean,
         val radiusKm: Int,
         val filter: FilterState,
         val all: List<ListingWithDistance>,
@@ -205,27 +249,47 @@ class MellaViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
         }
-        if (locationHelper.hasLocationPermission()) {
-            startRealtimeLocationUpdates(silent = true)
-        }
+        startRealtimeLocationUpdates(silent = true)
     }
 
     /**
-     * Automatically fetches current GPS fix and listens for real-time movement updates.
+     * Automatically fetches current GPS coordinates via FusedLocationProviderClient,
+     * validates whether they lie within Ethiopia, and listens continuously for movement
+     * to re-query nearby listings in real time.
      */
     fun startRealtimeLocationUpdates(silent: Boolean = false) {
-        if (!locationHelper.hasLocationPermission()) return
+        if (!locationHelper.hasLocationPermission()) {
+            filterState.value = filterState.value.copy(gpsStatus = GpsStatus.PERMISSION_REQUIRED)
+            return
+        }
+        if (!locationHelper.isLocationEnabled()) {
+            filterState.value = filterState.value.copy(gpsStatus = GpsStatus.GPS_DISABLED)
+            if (!silent) emitToast("Turn on device GPS to detect your live location")
+            return
+        }
         locationJob?.cancel()
+        filterState.value = filterState.value.copy(gpsStatus = GpsStatus.SEARCHING)
         locationJob = viewModelScope.launch {
             val fresh = locationHelper.getFreshCoordinates()
             if (fresh != null) {
-                filterState.value = filterState.value.copy(gpsCoords = fresh)
-                if (!silent) emitToast("Real-time GPS location active")
-            } else if (!silent) {
-                emitToast("Waiting for GPS signal — using selected area")
+                applyGpsFix(fresh, silent = silent)
             }
             locationHelper.observeLocationUpdates().collect { coords ->
-                filterState.value = filterState.value.copy(gpsCoords = coords)
+                applyGpsFix(coords, silent = true)
+            }
+        }
+    }
+
+    private fun applyGpsFix(coords: Pair<Double, Double>, silent: Boolean) {
+        val inEthiopia = isWithinEthiopia(coords.first, coords.second)
+        val status = if (inEthiopia) GpsStatus.LOCKED_ETHIOPIA else GpsStatus.OUTSIDE_ETHIOPIA
+        filterState.value = filterState.value.copy(gpsCoords = coords, gpsStatus = status)
+        if (!silent) {
+            if (inEthiopia) {
+                val nearest = nearestEthiopianLocation(coords.first, coords.second)
+                emitToast("GPS locked near ${nearest.areaEn}, ${nearest.cityEn}")
+            } else {
+                emitToast("GPS outside Ethiopia — showing ${uiState.value.activeLocation.areaEn}")
             }
         }
     }
@@ -275,7 +339,7 @@ class MellaViewModel(
 
     fun selectLocation(location: EthiopianLocation) {
         locationJob?.cancel()
-        filterState.value = filterState.value.copy(gpsCoords = null)
+        filterState.value = filterState.value.copy(gpsCoords = null, gpsStatus = GpsStatus.PERMISSION_REQUIRED)
         viewModelScope.launch {
             repository.setActiveLocation(location.id)
             emitToast("Location set to ${location.areaEn}, ${location.cityEn}")
@@ -317,7 +381,9 @@ class MellaViewModel(
     ) {
         val state = uiState.value
         val profile = state.profile
-        val liveCoords = if (useCurrentGps) state.userCoords else null
+        val liveCoords = if (useCurrentGps) {
+            state.userCoords?.takeIf { isWithinEthiopia(it.first, it.second) }
+        } else null
         val targetLat = liveCoords?.first ?: location.lat
         val targetLng = liveCoords?.second ?: location.lng
         val source = if (liveCoords != null) "gps" else "manual"
@@ -343,7 +409,7 @@ class MellaViewModel(
                 isVerified = profile.isVerified,
                 isPromoted = isPromoted
             )
-            emitToast(if (source == "gps") "Listing published with GPS location!" else "Listing published!")
+            emitToast(if (source == "gps") "Listing published with Ethiopia GPS!" else "Listing published!")
             onCreated()
         }
     }
@@ -364,7 +430,9 @@ class MellaViewModel(
         status: String,
         onUpdated: () -> Unit
     ) {
-        val liveCoords = if (useCurrentGps) uiState.value.userCoords else null
+        val liveCoords = if (useCurrentGps) {
+            uiState.value.userCoords?.takeIf { isWithinEthiopia(it.first, it.second) }
+        } else null
         val rawLat = liveCoords?.first ?: location.lat
         val rawLng = liveCoords?.second ?: location.lng
         val (safeLat, safeLng) = if (category == ListingCategory.PROPERTIES) {

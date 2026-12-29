@@ -268,3 +268,39 @@ fun nearestEthiopianLocation(lat: Double, lng: Double): EthiopianLocation =
 
 fun formatCoordinatesShort(lat: Double, lng: Double): String =
     String.format("%.4f, %.4f", lat, lng)
+
+enum class GpsStatus {
+    PERMISSION_REQUIRED,
+    SEARCHING,
+    LOCKED_ETHIOPIA,
+    OUTSIDE_ETHIOPIA,
+    GPS_DISABLED
+}
+
+/**
+ * Checks whether coordinates fall within Ethiopia's geographic borders.
+ */
+fun isWithinEthiopia(lat: Double, lng: Double): Boolean =
+    lat in 3.4..14.9 && lng in 32.9..48.0
+
+data class GeoBoundingBox(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLng: Double,
+    val maxLng: Double
+)
+
+/**
+ * Computes a fast SQLite bounding box for real-time spatial Room queries.
+ */
+fun computeBoundingBox(lat: Double, lng: Double, radiusKm: Double): GeoBoundingBox {
+    val latDelta = radiusKm / 111.0
+    val cosLat = cos(Math.toRadians(lat)).coerceAtLeast(0.1)
+    val lngDelta = radiusKm / (111.0 * cosLat)
+    return GeoBoundingBox(
+        minLat = lat - latDelta,
+        maxLat = lat + latDelta,
+        minLng = lng - lngDelta,
+        maxLng = lng + lngDelta
+    )
+}

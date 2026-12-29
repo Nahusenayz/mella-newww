@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AppLanguage
 import com.example.i18n.mellaStrings
@@ -79,7 +81,7 @@ fun MellaApp(viewModel: MellaViewModel) {
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         ) {
-            viewModel.startRealtimeLocationUpdates(silent = true)
+            viewModel.startRealtimeLocationUpdates(silent = false)
         }
     }
 
@@ -92,6 +94,10 @@ fun MellaApp(viewModel: MellaViewModel) {
                 )
             )
         }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.startRealtimeLocationUpdates(silent = true)
     }
 
     LaunchedEffect(Unit) {
@@ -344,6 +350,18 @@ fun MellaApp(viewModel: MellaViewModel) {
                                                 },
                                                 onToggleFavorite = viewModel::toggleFavorite,
                                                 onOpenMap = { currentTab = MellaTab.MAP },
+                                                onRefreshGps = {
+                                                    if (state.gpsStatus == com.example.data.model.GpsStatus.PERMISSION_REQUIRED) {
+                                                        startupLocationLauncher.launch(
+                                                            arrayOf(
+                                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                                            )
+                                                        )
+                                                    } else {
+                                                        viewModel.refreshGpsLocation()
+                                                    }
+                                                },
                                                 onOpenAccount = { subScreen = SubScreen.Account },
                                                 onMarkNotificationsRead = viewModel::markNotificationsRead
                                             )

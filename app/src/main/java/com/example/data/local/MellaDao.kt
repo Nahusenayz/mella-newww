@@ -22,6 +22,22 @@ interface MellaDao {
     @Query("SELECT * FROM listings ORDER BY isPromoted DESC, createdAt DESC")
     fun observeListings(): Flow<List<ListingEntity>>
 
+    @Query(
+        """
+        SELECT * FROM listings
+        WHERE status = 'active'
+          AND approxLat BETWEEN :minLat AND :maxLat
+          AND approxLng BETWEEN :minLng AND :maxLng
+        ORDER BY isPromoted DESC, createdAt DESC
+        """
+    )
+    fun observeNearbyListingsInBounds(
+        minLat: Double,
+        maxLat: Double,
+        minLng: Double,
+        maxLng: Double
+    ): Flow<List<ListingEntity>>
+
     @Query("SELECT COUNT(*) FROM listings")
     suspend fun countListings(): Int
 

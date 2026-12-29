@@ -50,4 +50,15 @@ class MellaUtilsTest {
         assertEquals("bole", resolved.id)
         assertEquals("8.9980, 38.7860", com.example.data.model.formatCoordinatesShort(8.9980, 38.7860))
     }
+
+    @Test
+    fun validatesEthiopiaBoundsAndComputesSpatialBoundingBox() {
+        assertTrue(com.example.data.model.isWithinEthiopia(8.9974, 38.7867)) // Addis Ababa
+        assertTrue(com.example.data.model.isWithinEthiopia(11.5936, 37.3908)) // Bahir Dar
+        assertFalse(com.example.data.model.isWithinEthiopia(37.4220, -122.0841)) // Mountain View
+
+        val box = com.example.data.model.computeBoundingBox(8.9974, 38.7867, 10.0)
+        assertTrue(box.minLat < 8.9974 && box.maxLat > 8.9974)
+        assertTrue(box.minLng < 38.7867 && box.maxLng > 38.7867)
+    }
 }

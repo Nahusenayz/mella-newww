@@ -15,6 +15,7 @@ import com.example.data.model.ReviewEntity
 import com.example.data.model.SellerTransactionEntity
 import com.example.data.model.UserProfileEntity
 import com.example.data.model.approximatePropertyCoordinates
+import com.example.data.model.computeBoundingBox
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
@@ -30,6 +31,11 @@ class MellaRepository(
     val notifications: Flow<List<NotificationEntity>> = dao.observeNotifications()
     val profile: Flow<UserProfileEntity?> = dao.observeProfile()
     val preferences: Flow<MellaPreferences> = prefs.preferences
+
+    fun observeNearbyListings(lat: Double, lng: Double, radiusKm: Double): Flow<List<ListingEntity>> {
+        val box = computeBoundingBox(lat, lng, radiusKm)
+        return dao.observeNearbyListingsInBounds(box.minLat, box.maxLat, box.minLng, box.maxLng)
+    }
 
     fun observeMessages(conversationId: String): Flow<List<MessageEntity>> =
         dao.observeMessages(conversationId)

@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -65,9 +67,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppLanguage
+import com.example.data.model.GpsStatus
 import com.example.data.model.ListingCategory
 import com.example.data.model.ListingWithDistance
 import com.example.data.model.SortOrder
+import com.example.data.model.formatCoordinatesShort
 import com.example.i18n.MellaCopy
 import com.example.ui.MellaUiState
 import com.example.ui.components.CategoryRingStrip
@@ -75,6 +79,9 @@ import com.example.ui.components.DiscoveryListingCard
 import com.example.ui.components.EmptyStateView
 import com.example.ui.theme.BerryMagenta
 import com.example.ui.theme.BerryMagentaBlush
+import com.example.ui.theme.DarkTeal
+import com.example.ui.theme.FreshEmerald
+import com.example.ui.theme.FreshEmeraldSoft
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -97,6 +104,7 @@ fun HomeDiscoveryScreen(
     onOpenListing: (ListingWithDistance) -> Unit,
     onToggleFavorite: (ListingWithDistance) -> Unit,
     onOpenMap: () -> Unit,
+    onRefreshGps: () -> Unit,
     onOpenAccount: () -> Unit,
     onMarkNotificationsRead: () -> Unit
 ) {
@@ -205,14 +213,76 @@ fun HomeDiscoveryScreen(
             }
         }
 
-        // Bold Discover headline
+        // Bold Discover headline + live Ethiopia GPS status pill
         item {
-            Text(
-                text = "${strings.discoverPrefix} $cityTitle",
-                style = MaterialTheme.typography.displaySmall,
-                color = InkPrimary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-            )
+            Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Text(
+                    text = "${strings.discoverPrefix} $cityTitle",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = InkPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                val (pillBg, pillFg, pillText) = when (state.gpsStatus) {
+                    GpsStatus.LOCKED_ETHIOPIA -> Triple(
+                        FreshEmeraldSoft,
+                        DarkTeal,
+                        "GPS Live · ${state.userCoords?.let { formatCoordinatesShort(it.first, it.second) } ?: ""} • ${state.radarListings.size} nearby"
+                    )
+                    GpsStatus.OUTSIDE_ETHIOPIA -> Triple(
+                        BerryMagentaBlush,
+                        BerryMagenta,
+                        "GPS outside Ethiopia • Viewing ${state.activeLocation.areaEn}"
+                    )
+                    GpsStatus.SEARCHING -> Triple(
+                        MellaSurfaceSubtle,
+                        InkSecondary,
+                        "Acquiring live GPS signal..."
+                    )
+                    GpsStatus.GPS_DISABLED -> Triple(
+                        BerryMagentaBlush,
+                        BerryMagenta,
+                        "Turn on device GPS • Tap to retry"
+                    )
+                    GpsStatus.PERMISSION_REQUIRED -> Triple(
+                        MellaSurfaceSubtle,
+                        InkSecondary,
+                        "Tap to enable live GPS nearby search"
+                    )
+                }
+                Surface(
+                    onClick = onRefreshGps,
+                    color = pillBg,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_gps_status_pill")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.gpsStatus == GpsStatus.LOCKED_ETHIOPIA) {
+                                Icons.Filled.GpsFixed
+                            } else {
+                                Icons.Filled.MyLocation
+                            },
+                            contentDescription = "Live GPS status",
+                            tint = if (state.gpsStatus == GpsStatus.LOCKED_ETHIOPIA) FreshEmerald else pillFg,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = pillText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = pillFg,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
 
         // Rounded search bar + Berry Magenta filter button (Attachment 2 signature)
