@@ -1,52 +1,63 @@
-# Mella 2.0 — Setup, Admin Console, GPS & APK Guide
+# Mella — Real-Time Ethiopian Marketplace (Android + Web + Separate Admin Portal)
 
-## 1. How to Access the Real-Time Admin Console
-1. Open **Mella**.
-2. Tap your **Profile Avatar** (top-left of Home) **or** open the **Store** tab and tap the **Settings gear** icon (top-right).
-3. Tap **Open Real-Time Admin Console**.
+Mella is now connected to **Firebase Firestore** and **Firebase Authentication (Google Sign-In)** so listings, favorites, chats, reviews, and moderation reports sync in real time across Android devices, the Web Storefront, and the separate Web Admin Portal.
 
-From the Admin Console you can manage listings and moderation reports in real time (changes reflect immediately across Home Discovery, Radar Map, Favorites, and Store):
-- **Add new listing** via the violet `+` floating button.
-- **Edit / Update any listing** (title, description, ETB price, category, condition, phone, photo, GPS coordinates, Featured badge, Verified badge, Live/Paused visibility).
-- **Delete any listing** with confirmation dialog.
-- **Quick-toggle Featured (`★`), Verified (`✓`), and Live/Paused** directly on each row.
-- **Switch to Reports tab** to resolve, dismiss, or delete flagged listings.
+## Connected Firebase Project
+- **Project ID:** `diesel-nova-450412-f6`
+- **Named Firestore Database ID:** `ai-studio-android-mella-4acf96fe-3d99-4879-8127-578fd2e3709e`
+- **Auth Provider:** Google Sign-In (`CredentialManager` on Android, Google popup on Web)
+- **Admin Account (Bootstrapped in `firestore.rules`):** `itsnz333@gmail.com` (verified Google email)
 
-## 2. How Automatic Real-Time GPS Works
-- On startup, Mella requests location permission (`ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`).
-- When granted, `LocationHelper` tracks real-time location updates via `FusedLocationProviderClient` and automatically recalculates distances on **Home Discovery**, **Radar Map**, and **Listing Detail**.
-- When any user creates a new listing, Mella **automatically stamps the listing with the publisher's real-time GPS coordinates** (`locationSource = "gps"`) and resolves the nearest Ethiopian neighborhood label.
-- **Property Privacy**: Listings under **Properties** automatically fuzz exact coordinates by ~350 meters so private home addresses stay protected while distance rings remain accurate.
-- If GPS is denied or unavailable, Mella gracefully falls back to the manual Ethiopian city/sub-city picker (`Bole`, `Kazanchis`, `Piassa`, `Sarbet`, `Old Airport`, `CMC`, `Hawassa`, `Bahir Dar`, `Adama`, `Dire Dawa`).
+> **Important:** The Admin Console has been completely removed from the Android app's Profile and Settings screens. All admin controls live exclusively on the separate web portal (`web/admin.html`, served at `/admin`).
 
-## 3. How to Create the Android APK
-### Option A: Directly in Google AI Studio
-1. Open the **Settings / Export** menu in the top-right corner of the AI Studio workspace.
-2. Select **Build APK** (for testing directly on Android phones) or **Build AAB** (for Google Play Store publishing).
-3. Download and install the generated `.apk` on your Android device.
+---
 
-### Option B: Build Locally (Command Line or Android Studio)
-1. Export the project ZIP or push it to GitHub.
-2. Open the folder in **Android Studio** (or run from terminal with JDK 17+ and Android SDK installed):
-   - Debug APK:
-     ```bash
-     ./gradlew assembleDebug
-     ```
-     Output: `app/build/outputs/apk/debug/app-debug.apk`
-   - Release APK: configure your upload keystore (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`) and run:
-     ```bash
-     ./gradlew assembleRelease
-     ```
+## Step-by-Step: Deploy Web Storefront, Admin Portal & Custom Firebase Domain
 
-## 4. Firebase Database & Custom Domain Setup
-Because the interactive Firebase setup confirmation dialog did not complete during this session, Mella currently persists all listings, favorites, chats, reviews, and moderation reports locally on-device with **Room + DataStore**.
+### 1. Install Firebase CLI (on your computer)
+```bash
+npm install -g firebase-tools
+firebase login
+```
 
-To enable **multi-device cloud sync with Firebase Firestore & Google Sign-In**:
-1. Open **Firebase Console** (`https://console.firebase.google.com`) and create/select a project.
-2. Add an Android app with package name: **`com.aistudio.mellamarket.etkqzm`** and register your SHA-1 / SHA-256 signing fingerprints.
-3. Download `google-services.json` into `app/google-services.json`.
-4. Enable **Authentication → Google Sign-In** and add your **Authorized Domains** under *Authentication → Settings → Authorized domains*.
-5. Create a **Firestore Database** and enable strict security rules enforcing ownership on user writes and admin allowlisting for moderation/admin CRUD.
-6. **Custom Domain (Optional Web/Hosting)**: Under **Firebase Hosting → Add custom domain**, enter your domain (e.g., `mella.et` or `app.mella.et`) and add the displayed DNS `A`/`TXT` records at your domain registrar.
+### 2. Deploy Firestore Rules & Web App to Firebase Hosting
+From the root folder of this repository:
+```bash
+firebase use diesel-nova-450412-f6
+firebase deploy --only firestore:rules,hosting
+```
+After deployment, Firebase Hosting gives you live URLs immediately:
+- **Web Storefront:** `https://diesel-nova-450412-f6.web.app`
+- **Separate Admin Portal:** `https://diesel-nova-450412-f6.web.app/admin`
 
-*(Alternatively, retry the AI Studio Firebase setup dialog whenever it is available to have Firestore and Google Sign-In provisioned automatically.)*
+### 3. Connect Your Own Custom Domain
+1. Open the **Firebase Console** → project `diesel-nova-450412-f6` → **Hosting**.
+2. Click **Add custom domain** and enter your domain (e.g., `mella.et` or `market.yourdomain.com`).
+3. Add the DNS TXT/A records Firebase displays at your domain registrar and wait for SSL provisioning.
+4. Go to **Authentication → Settings → Authorized domains** and add your custom domain so Google Sign-In popups work on it.
+
+### 4. (Optional) Register a Dedicated Web App Config
+In **Firebase Console → Project Settings → Your apps → Add app (`</> Web`)**, register a web app and replace the `appId` inside `web/firebase-config.js` with the generated web `appId`.
+
+### 5. Add More Admin Users
+Sign in with `itsnz333@gmail.com` works automatically. To grant another Google user admin access:
+1. Find their Firebase Auth **UID** in **Authentication → Users**.
+2. In **Firestore Database → `ai-studio-android-mella-4acf96fe-3d99-4879-8127-578fd2e3709e`**, create a document at `/admins/<USER_UID>` with `{ "role": "admin" }`.
+
+---
+
+## Building the Android APK
+1. Push your changes to GitHub.
+2. Open your repo on GitHub → **Actions** tab → click the latest **Build Debug APK** run.
+3. Under **Artifacts**, download **`Mella-debug-apk`**, unzip it, and install `app-debug.apk` on Android 7.0+ (`minSdk = 24`, required by Firebase Auth).
+
+### Note on Google Sign-In for GitHub-built APKs
+Google Sign-In checks the signing certificate SHA-1 registered in Firebase. If your GitHub Actions workflow generates a temporary debug keystore, download the matching SHA-1 and add it under **Firebase Console → Project Settings → Your apps → Android (`com.aistudio.mellamarket.etkqzm`) → Add fingerprint** (or commit your release/upload keystore via GitHub Secrets).
+
+---
+
+## Local Firestore Security Rules Testing
+```bash
+firebase emulators:start --only firestore --project demo-no-project
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
+```

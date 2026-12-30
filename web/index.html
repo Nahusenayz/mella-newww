@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mella Marketplace — Ethiopia</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="auth-view" class="auth-center">
+    <div class="card auth-card">
+      <img src="logo.png" alt="Mella logo" />
+      <h1>Welcome to Mella</h1>
+      <p>Sign in with Google to browse nearby Ethiopian listings, save favorites, and publish in real time synced with Android.</p>
+      <button id="btn-google-signin" class="btn btn-green" style="width:100%; padding:13px 18px;">
+        Sign in with Google
+      </button>
+      <p id="auth-error" style="color:var(--danger); margin-top:12px; margin-bottom:0; font-size:0.88rem;"></p>
+    </div>
+  </div>
+
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <img src="logo.png" alt="Mella" />
+          <span>Mella</span>
+          <span class="pill pill-green">Live Sync</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <button id="btn-gps" class="btn btn-outline btn-sm">Use GPS</button>
+          <button id="btn-lang" class="btn btn-outline btn-sm">አማ</button>
+          <button id="btn-new-listing" class="btn btn-magenta btn-sm">+ New Listing</button>
+          <span id="user-label" class="meta"></span>
+          <button id="btn-signout" class="btn btn-outline btn-sm">Log Out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="card" style="display:grid; gap:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div id="gps-badge" class="pill pill-violet">Bole, Addis Ababa</div>
+            <h1 id="discover-title" style="font-size:1.95rem; margin-top:8px;">Discover Bole</h1>
+          </div>
+          <div style="min-width:260px; flex:1; max-width:380px;">
+            <input id="search-input" class="input" type="search" placeholder="Search products, homes, cars..." />
+          </div>
+        </div>
+        <div id="category-chips" class="chips"></div>
+      </div>
+
+      <div id="listings-grid" class="grid-listings"></div>
+      <div id="empty-state" class="card hidden" style="margin-top:18px; text-align:center; padding:40px;">
+        <h3>No listings match yet</h3>
+        <p class="meta" style="margin-top:6px;">Try another category or publish the first listing near you.</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Create Listing Modal -->
+  <div id="listing-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Publish Listing</h2>
+        <button id="btn-close-modal" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <form id="listing-form" class="form-grid">
+        <input id="f-title" class="input" placeholder="Listing title" required maxlength="120" />
+        <textarea id="f-desc" class="textarea" placeholder="Description" maxlength="2000"></textarea>
+        <div class="form-row">
+          <input id="f-price" class="input" type="number" min="0" placeholder="Price (ETB)" required />
+          <select id="f-category" class="select">
+            <option value="products">Products</option>
+            <option value="services">Services</option>
+            <option value="properties">Properties</option>
+            <option value="vehicles">Vehicles</option>
+            <option value="businesses">Businesses</option>
+            <option value="jobs">Jobs</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <select id="f-location" class="select"></select>
+          <select id="f-photo" class="select">
+            <option value="coffee">Coffee Photo</option>
+            <option value="apartment">Property Photo</option>
+            <option value="vehicle">Vehicle Photo</option>
+            <option value="habesha">Fashion Photo</option>
+          </select>
+        </div>
+        <input id="f-phone" class="input" placeholder="Phone (+251 911 234 567)" maxlength="30" />
+        <button class="btn btn-green" type="submit" style="padding:12px;">Publish Live</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      query,
+      where,
+      onSnapshot,
+      doc,
+      setDoc,
+      deleteDoc,
+      addDoc,
+      serverTimestamp,
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import {
+      FIREBASE_CONFIG,
+      FIRESTORE_DATABASE_ID,
+      CATEGORIES,
+      ETHIOPIAN_LOCATIONS,
+      haversineKm,
+      formatEtb,
+      safeText,
+      photoPlaceholder,
+    } from "./firebase-config.js";
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+    const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+
+    let currentUser = null;
+    let listings = [];
+    let favorites = new Set();
+    let activeCategory = "all";
+    let lang = "en";
+    let userOrigin = { area: "Bole", city: "Addis Ababa", lat: 8.9974, lng: 38.7867, source: "manual" };
+    let unsubListings = null;
+    let unsubFavs = null;
+
+    const $ = (id) => document.getElementById(id);
+    const showToast = (msg) => {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 2600);
+    };
+
+    // Populate location dropdown
+    $("f-location").innerHTML = ETHIOPIAN_LOCATIONS.map(
+      (loc) => `<option value="${loc.id}">${loc.areaEn}, ${loc.cityEn}</option>`
+    ).join("");
+
+    function renderCategories() {
+      $("category-chips").innerHTML = CATEGORIES.map((c) => {
+        const label = lang === "am" ? c.labelAm : c.labelEn;
+        return `<button class="chip ${activeCategory === c.key ? "active" : ""}" data-cat="${c.key}">${safeText(label)}</button>`;
+      }).join("");
+      document.querySelectorAll("[data-cat]").forEach((btn) => {
+        btn.onclick = () => {
+          activeCategory = btn.dataset.cat;
+          renderCategories();
+          renderListings();
+        };
+      });
+    }
+
+    function renderListings() {
+      const q = $("search-input").value.trim().toLowerCase();
+      const filtered = listings
+        .filter((l) => {
+          const catOk = activeCategory === "all" || l.categoryKey === activeCategory;
+          const qOk =
+            !q ||
+            (l.titleEn || "").toLowerCase().includes(q) ||
+            (l.subCityEn || "").toLowerCase().includes(q) ||
+            (l.descriptionEn || "").toLowerCase().includes(q);
+          return catOk && qOk;
+        })
+        .map((l) => ({
+          ...l,
+          distanceKm: haversineKm(userOrigin.lat, userOrigin.lng, l.approxLat || 9.0, l.approxLng || 38.78),
+        }))
+        .sort((a, b) => (b.promoted ? 1 : 0) - (a.promoted ? 1 : 0) || a.distanceKm - b.distanceKm);
+
+      $("empty-state").classList.toggle("hidden", filtered.length > 0);
+      $("listings-grid").innerHTML = filtered
+        .map((l) => {
+          const isFav = favorites.has(l.id);
+          const title = lang === "am" ? (l.titleAm || l.titleEn) : l.titleEn;
+          const img = photoPlaceholder(l.photoKey);
+          return `
+            <article class="card listing-card">
+              <div class="listing-img-wrap">
+                <img src="${img}" alt="${safeText(title)}" />
+                ${l.promoted ? `<span class="pill pill-magenta listing-badge">Featured</span>` : ""}
+              </div>
+              <div class="listing-body">
+                <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
+                  <strong style="font-size:1rem;">${safeText(title)}</strong>
+                  ${l.ownerVerified ? `<span class="pill pill-green">Verified</span>` : ""}
+                </div>
+                <div class="price">${safeText(formatEtb(l.priceEtb))} ${safeText(l.priceUnitEn || "")}</div>
+                <div class="meta">${safeText(l.subCityEn || "")}, ${safeText(l.cityEn || "")} · ${l.distanceKm} km</div>
+                <div class="meta">${safeText(l.ownerName || "")} ${l.phoneEt ? "· " + safeText(l.phoneEt) : ""}</div>
+                <div class="row-actions" style="margin-top:auto; padding-top:10px;">
+                  <button class="btn btn-outline btn-sm" data-fav="${safeText(l.id)}">${isFav ? "Saved" : "Save"}</button>
+                  <button class="btn btn-outline btn-sm" data-report="${safeText(l.id)}" data-title="${safeText(l.titleEn)}">Report</button>
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+
+      document.querySelectorAll("[data-fav]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!currentUser) return;
+          const id = btn.dataset.fav;
+          const ref = doc(db, "users", currentUser.uid, "favorites", id);
+          if (favorites.has(id)) {
+            await deleteDoc(ref);
+            showToast("Removed from saved");
+          } else {
+            await setDoc(ref, { listingId: id, savedAt: serverTimestamp() });
+            showToast("Saved to favorites");
+          }
+        };
+      });
+
+      document.querySelectorAll("[data-report]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!currentUser) return;
+          const reason = prompt(`Report "${btn.dataset.title}" — what looks wrong?`);
+          if (!reason || !reason.trim()) return;
+          await addDoc(collection(db, "reports"), {
+            listingId: btn.dataset.report,
+            listingTitle: btn.dataset.title,
+            reason: reason.trim().slice(0, 1000),
+            reporterId: currentUser.uid,
+            reporterName: currentUser.displayName || "Web User",
+            status: "pending",
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          showToast("Report sent to Admin Portal");
+        };
+      });
+    }
+
+    function updateHeaderLocation() {
+      $("discover-title").textContent = (lang === "am" ? "ያስሱ " : "Discover ") + userOrigin.area;
+      $("gps-badge").textContent =
+        userOrigin.source === "gps"
+          ? `GPS · ${userOrigin.area}, ${userOrigin.city}`
+          : `${userOrigin.area}, ${userOrigin.city}`;
+    }
+
+    $("btn-gps").onclick = () => {
+      if (!navigator.geolocation) {
+        showToast("Geolocation is not supported in this browser");
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const nearest = ETHIOPIAN_LOCATIONS.reduce((best, loc) =>
+            haversineKm(lat, lng, loc.lat, loc.lng) < haversineKm(lat, lng, best.lat, best.lng) ? loc : best
+          );
+          userOrigin = { area: nearest.areaEn, city: nearest.cityEn, lat, lng, source: "gps" };
+          updateHeaderLocation();
+          renderListings();
+          showToast(`GPS locked near ${nearest.areaEn}`);
+        },
+        () => showToast("Allow location access to sort listings nearby"),
+        { enableHighAccuracy: true }
+      );
+    };
+
+    $("btn-lang").onclick = () => {
+      lang = lang === "en" ? "am" : "en";
+      $("btn-lang").textContent = lang === "en" ? "አማ" : "EN";
+      updateHeaderLocation();
+      renderCategories();
+      renderListings();
+    };
+
+    $("search-input").oninput = renderListings;
+    $("btn-new-listing").onclick = () => $("listing-modal").classList.remove("hidden");
+    $("btn-close-modal").onclick = () => $("listing-modal").classList.add("hidden");
+
+    $("listing-form").onsubmit = async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+      const loc = ETHIOPIAN_LOCATIONS.find((l) => l.id === $("f-location").value) || ETHIOPIAN_LOCATIONS[0];
+      const lat = userOrigin.source === "gps" ? userOrigin.lat : loc.lat;
+      const lng = userOrigin.source === "gps" ? userOrigin.lng : loc.lng;
+      const area = userOrigin.source === "gps" ? userOrigin.area : loc.areaEn;
+      const title = $("f-title").value.trim();
+      const desc = $("f-desc").value.trim();
+      const id = "lst_" + crypto.randomUUID().slice(0, 12).replace(/-/g, "");
+      await setDoc(doc(db, "listings", id), {
+        ownerId: currentUser.uid,
+        ownerName: (currentUser.displayName || "Mella Seller") + " Store",
+        ownerVerified: false,
+        categoryKey: $("f-category").value,
+        titleEn: title,
+        titleAm: title,
+        descriptionEn: desc,
+        descriptionAm: desc,
+        priceEtb: Math.max(0, Math.round(Number($("f-price").value || 0))),
+        priceUnitEn: "",
+        priceUnitAm: "",
+        conditionKey: "new",
+        cityEn: loc.cityEn,
+        cityAm: loc.cityEn,
+        subCityEn: area,
+        subCityAm: area,
+        approxLat: lat,
+        approxLng: lng,
+        locationSource: userOrigin.source,
+        photoKey: $("f-photo").value,
+        phoneEt: $("f-phone").value.trim(),
+        ratingAvg: 5.0,
+        reviewCount: 0,
+        promoted: false,
+        status: "active",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      $("listing-form").reset();
+      $("listing-modal").classList.add("hidden");
+      showToast("Published live to Android & Web!");
+    };
+
+    $("btn-google-signin").onclick = async () => {
+      $("auth-error").textContent = "";
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (err) {
+        $("auth-error").textContent = err.message || "Google Sign-In failed.";
+      }
+    };
+
+    $("btn-signout").onclick = () => signOut(auth);
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      if (unsubListings) { unsubListings(); unsubListings = null; }
+      if (unsubFavs) { unsubFavs(); unsubFavs = null; }
+
+      if (!user) {
+        $("auth-view").classList.remove("hidden");
+        $("app-view").classList.add("hidden");
+        return;
+      }
+
+      $("auth-view").classList.add("hidden");
+      $("app-view").classList.remove("hidden");
+      $("user-label").textContent = user.displayName || user.email || "";
+      renderCategories();
+      updateHeaderLocation();
+
+      const activeQuery = query(collection(db, "listings"), where("status", "==", "active"));
+      unsubListings = onSnapshot(activeQuery, (snap) => {
+        listings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderListings();
+      }, (err) => showToast("Sync error: " + err.message));
+
+      unsubFavs = onSnapshot(collection(db, "users", user.uid, "favorites"), (snap) => {
+        favorites = new Set(snap.docs.map((d) => d.id));
+        renderListings();
+      });
+    });
+  </script>
+</body>
+</html>

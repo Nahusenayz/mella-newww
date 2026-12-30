@@ -1,0 +1,202 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user and seller profile stored in Firestore. Contains PII (phoneEt) restricted to owner or admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string" },
+        "storeName": { "type": "string" },
+        "phoneEt": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "businessAccount": { "type": "boolean" },
+        "verified": { "type": "boolean", "description": "Admin-managed verification flag." },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "storeName", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Marketplace listing synchronized in real time across Android devices, Web Storefront, and Web Admin Portal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerVerified": { "type": "boolean" },
+        "categoryKey": { "type": "string", "enum": ["products", "services", "properties", "vehicles", "businesses", "jobs"] },
+        "titleEn": { "type": "string" },
+        "titleAm": { "type": "string" },
+        "descriptionEn": { "type": "string" },
+        "descriptionAm": { "type": "string" },
+        "priceEtb": { "type": "integer" },
+        "priceUnitEn": { "type": "string" },
+        "priceUnitAm": { "type": "string" },
+        "conditionKey": { "type": "string", "enum": ["new", "like_new", "used", "na"] },
+        "cityEn": { "type": "string" },
+        "cityAm": { "type": "string" },
+        "subCityEn": { "type": "string" },
+        "subCityAm": { "type": "string" },
+        "approxLat": { "type": "number" },
+        "approxLng": { "type": "number" },
+        "locationSource": { "type": "string", "enum": ["gps", "manual"] },
+        "photoKey": { "type": "string" },
+        "phoneEt": { "type": "string" },
+        "ratingAvg": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "promoted": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "paused", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "categoryKey", "titleEn", "priceEtb", "cityEn", "subCityEn", "approxLat", "approxLng", "status", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "User-saved favorite listing reference.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string" },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "savedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Buyer-seller chat thread with denormalized participantIds for secure queries.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string" },
+        "listingTitle": { "type": "string" },
+        "buyerId": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "peerName": { "type": "string" },
+        "peerVerified": { "type": "boolean" },
+        "lastMessage": { "type": "string" },
+        "unreadCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "listingTitle", "participantIds", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message inside a conversation with denormalized participantIds.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "senderName", "participantIds", "body", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer rating and comment for a listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "authorId", "authorName", "rating", "comment", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Moderation report submitted by users and reviewed solely on the separate Web Admin Portal.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string" },
+        "listingTitle": { "type": "string" },
+        "reason": { "type": "string" },
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "listingTitle", "reason", "reporterId", "reporterName", "status", "createdAt", "updatedAt"]
+    },
+    "SellerTransaction": {
+      "title": "SellerTransaction",
+      "description": "Seller earnings transaction record scoped to owning user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "amountEtb": { "type": "integer" },
+        "dateLabel": { "type": "string" },
+        "success": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "buyerName", "amountEtb", "dateLabel", "success", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User-scoped notification item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "titleAm": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodyAm": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "titleEn", "bodyEn", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": "object",
+      "description": "Trusted admin role registry. Managed via Firebase Console only."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner/admin-only user profile document containing PII."
+    },
+    "/users/{userId}/favorites/{listingId}": {
+      "schema": { "$ref": "Favorite" },
+      "description": "User-scoped saved favorite listings."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "SellerTransaction" },
+      "description": "User-scoped seller transaction history."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "NotificationItem" },
+      "description": "User-scoped notifications."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "Listing" },
+      "description": "Shared marketplace listings synced in real time across Android, Web Storefront, and Web Admin Portal."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "Conversation" },
+      "description": "Participant-scoped chat threads."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "Message" },
+      "description": "Participant-scoped chat messages with denormalized participantIds."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "Review" },
+      "description": "Listing reviews readable by signed-in users and writable by review author."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "Report" },
+      "description": "Moderation reports submitted by users and triaged solely by admins on the web portal."
+    }
+  }
+}

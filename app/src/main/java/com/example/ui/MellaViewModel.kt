@@ -20,31 +20,39 @@ import com.example.data.model.SellerTransactionEntity
 import com.example.data.model.SortOrder
 import com.example.data.model.UserProfileEntity
 import com.example.data.model.approximatePropertyCoordinates
+import com.example.data.model.computeBoundingBox
 import com.example.data.model.formatEthiopianPhone
 import com.example.data.model.haversineKm
 import com.example.data.model.isWithinEthiopia
 import com.example.data.model.nearestEthiopianLocation
+import com.example.data.remote.MellaFirestoreDataSource
+import com.example.data.remote.unwrapFirestoreError
 import com.example.data.repository.MellaRepository
 import com.example.location.LocationHelper
+import com.google.firebase.auth.FirebaseUser
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class MellaUiState(
     val isLoading: Boolean = true,
-    val isSignedIn: Boolean = true,
+    val isCloudSynced: Boolean = false,
+    val currentUserEmail: String = "",
     val language: AppLanguage = AppLanguage.EN,
     val activeLocation: EthiopianLocation = ETHIOPIAN_LOCATIONS.first(),
     val resolvedPlaceShort: String? = null,
@@ -67,7 +75,8 @@ data class MellaUiState(
     val notifications: List<NotificationEntity> = emptyList(),
     val reports: List<ReportEntity> = emptyList(),
     val profile: UserProfileEntity = UserProfileEntity(),
-    val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY
+    val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY,
+    val errorMessage: String? = null
 )
 
 private data class FilterState(
@@ -79,7 +88,8 @@ private data class FilterState(
     val resolvedPlaceShort: String? = null,
     val resolvedPlaceFull: String? = null,
     val gpsStatus: GpsStatus = GpsStatus.PERMISSION_REQUIRED,
-    val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY
+    val sellerTimeframe: SellerTimeframe = SellerTimeframe.MONTHLY,
+    val lastError: String? = null
 )
 
 private data class SpatialQueryKey(
@@ -91,9 +101,13 @@ private data class SpatialQueryKey(
 @OptIn(ExperimentalCoroutinesApi::class)
 class MellaViewModel(
     private val repository: MellaRepository,
-    private val locationHelper: LocationHelper
+    private val locationHelper: LocationHelper,
+    private val cloud: MellaFirestoreDataSource? = null,
+    private val currentUserId: String? = null,
+    private val firebaseUser: FirebaseUser? = null
 ) : ViewModel() {
 
+    private val isCloudMode: Boolean = cloud != null && !currentUserId.isNullOrBlank()
     private val filterState = MutableStateFlow(FilterState())
     private val activeListingId = MutableStateFlow<String?>(null)
     private val activeConversationId = MutableStateFlow<String?>(null)
@@ -102,15 +116,59 @@ class MellaViewModel(
     private val _messagesToast = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbarMessages: SharedFlow<String> = _messagesToast.asSharedFlow()
 
+    private fun <T> Flow<T>.safeCloudStream(fallback: T, label: String): Flow<T> =
+        catch { error ->
+            val fsError = error.unwrapFirestoreError()
+            if (fsError == null && error is CancellationException) throw error
+            val rootMsg = (fsError ?: error).localizedMessage ?: "Failed to sync $label"
+            filterState.value = filterState.value.copy(lastError = rootMsg)
+            emit(fallback)
+        }
+
+    private val sourceListings: Flow<List<ListingEntity>> =
+        if (isCloudMode) cloud!!.observeListings(currentUserId!!).safeCloudStream(emptyList(), "listings")
+        else repository.listings
+
+    private val sourceFavorites =
+        if (isCloudMode) cloud!!.observeFavorites(currentUserId!!).safeCloudStream(emptyList(), "favorites")
+        else repository.favorites
+
+    private val sourceConversations =
+        if (isCloudMode) cloud!!.observeConversations(currentUserId!!).safeCloudStream(emptyList(), "conversations")
+        else repository.conversations
+
+    private val sourceTransactions =
+        if (isCloudMode) cloud!!.observeTransactions(currentUserId!!).safeCloudStream(emptyList(), "transactions")
+        else repository.transactions
+
+    private val sourceNotifications =
+        if (isCloudMode) cloud!!.observeNotifications(currentUserId!!).safeCloudStream(emptyList(), "notifications")
+        else repository.notifications
+
+    private val sourceProfile: Flow<UserProfileEntity?> =
+        if (isCloudMode) cloud!!.observeProfile(currentUserId!!).safeCloudStream(null, "profile")
+        else repository.profile
+
     val currentListingReviews: StateFlow<List<ReviewEntity>> = activeListingId
-        .flatMapLatest { id -> if (id != null) repository.observeReviews(id) else flowOf(emptyList()) }
+        .flatMapLatest { id ->
+            when {
+                id == null -> flowOf(emptyList())
+                isCloudMode -> cloud!!.observeReviews(id, currentUserId!!).safeCloudStream(emptyList(), "reviews")
+                else -> repository.observeReviews(id)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val currentConversationMessages: StateFlow<List<MessageEntity>> = activeConversationId
-        .flatMapLatest { id -> if (id != null) repository.observeMessages(id) else flowOf(emptyList()) }
+        .flatMapLatest { id ->
+            when {
+                id == null -> flowOf(emptyList())
+                isCloudMode -> cloud!!.observeMessages(id, currentUserId!!).safeCloudStream(emptyList(), "messages")
+                else -> repository.observeMessages(id)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Real-time spatial SQL bounding-box query driven directly by live GPS coordinates & radius.
     private val spatialQueryKey = combine(repository.preferences, filterState) { prefs, filter ->
         val fallback = ETHIOPIAN_LOCATIONS.firstOrNull { it.id == prefs.activeLocationId }
             ?: ETHIOPIAN_LOCATIONS.first()
@@ -120,17 +178,29 @@ class MellaViewModel(
         SpatialQueryKey(lat, lng, prefs.radiusKm)
     }.distinctUntilChanged()
 
-    private val nearbyBoundsListings = spatialQueryKey
-        .flatMapLatest { key ->
-            repository.observeNearbyListings(key.originLat, key.originLng, key.radiusKm.toDouble())
-                .map { entities -> key to entities }
+    private val nearbyBoundsListings: Flow<Pair<SpatialQueryKey, List<ListingEntity>>> =
+        if (isCloudMode) {
+            combine(spatialQueryKey, sourceListings) { key, all ->
+                val box = computeBoundingBox(key.originLat, key.originLng, key.radiusKm.toDouble())
+                val bounded = all.filter {
+                    it.status == "active" &&
+                        it.approxLat in box.minLat..box.maxLat &&
+                        it.approxLng in box.minLng..box.maxLng
+                }
+                key to bounded
+            }
+        } else {
+            spatialQueryKey.flatMapLatest { key ->
+                repository.observeNearbyListings(key.originLat, key.originLng, key.radiusKm.toDouble())
+                    .combine(flowOf(key)) { entities, k -> k to entities }
+            }
         }
 
     val uiState: StateFlow<MellaUiState> = combine(
         combine(
-            repository.listings,
+            sourceListings,
             nearbyBoundsListings,
-            repository.favorites,
+            sourceFavorites,
             repository.preferences,
             filterState
         ) { listings, (spatialKey, boundsEntities), favorites, prefs, filter ->
@@ -151,7 +221,6 @@ class MellaViewModel(
                 )
             }
 
-            // Refine bounding-box SQL results with exact Haversine distance filtering.
             val radar = boundsEntities.map { entity ->
                 ListingWithDistance(
                     listing = entity,
@@ -163,7 +232,6 @@ class MellaViewModel(
                     item.distanceKm <= prefs.radiusKm.toDouble()
             }.sortedBy { it.distanceKm }
 
-            // Public discovery only shows active listings; Admin Console reads allListings.
             val activeOnly = mapped.filter { it.listing.status == "active" }
 
             val query = filter.query.trim().lowercase()
@@ -190,7 +258,6 @@ class MellaViewModel(
             }
 
             QuadState(
-                isSignedIn = prefs.isSignedIn,
                 language = prefs.language,
                 activeLocation = location,
                 resolvedPlaceShort = filter.resolvedPlaceShort,
@@ -207,14 +274,24 @@ class MellaViewModel(
                 mine = mapped.filter { it.listing.isUserOwned }
             )
         },
-        repository.conversations,
-        repository.transactions,
-        repository.notifications,
-        combine(repository.reports, repository.profile) { r, p -> r to (p ?: UserProfileEntity()) }
-    ) { core, convs, txs, notifs, (reports, profile) ->
+        sourceConversations,
+        sourceTransactions,
+        sourceNotifications,
+        sourceProfile
+    ) { core, convs, txs, notifs, loadedProfile ->
+        val fallbackName = firebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Selamawit"
+        val resolvedProfile = loadedProfile ?: UserProfileEntity(
+            id = currentUserId ?: "local_user",
+            displayName = fallbackName,
+            storeName = "$fallbackName Store",
+            avatarUri = firebaseUser?.photoUrl?.toString() ?: "",
+            isVerified = false,
+            verificationStatus = "pending"
+        )
         MellaUiState(
             isLoading = false,
-            isSignedIn = core.isSignedIn,
+            isCloudSynced = isCloudMode,
+            currentUserEmail = firebaseUser?.email ?: "",
             language = core.language,
             activeLocation = core.activeLocation,
             resolvedPlaceShort = core.resolvedPlaceShort,
@@ -235,14 +312,14 @@ class MellaViewModel(
             conversations = convs,
             transactions = txs,
             notifications = notifs,
-            reports = reports,
-            profile = profile,
-            sellerTimeframe = core.filter.sellerTimeframe
+            reports = emptyList(),
+            profile = resolvedProfile,
+            sellerTimeframe = core.filter.sellerTimeframe,
+            errorMessage = core.filter.lastError
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MellaUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MellaUiState(isCloudSynced = isCloudMode))
 
     private data class QuadState(
-        val isSignedIn: Boolean,
         val language: AppLanguage,
         val activeLocation: EthiopianLocation,
         val resolvedPlaceShort: String?,
@@ -260,17 +337,19 @@ class MellaViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            repository.ensureSeeded()
+        if (isCloudMode && firebaseUser != null) {
+            viewModelScope.launch {
+                cloud!!.ensureUserProfile(firebaseUser)
+                cloud.seedStarterListingIfEmpty(firebaseUser)
+            }
+        } else {
+            viewModelScope.launch {
+                repository.ensureSeeded()
+            }
         }
         startRealtimeLocationUpdates(silent = true)
     }
 
-    /**
-     * Automatically fetches current GPS coordinates via FusedLocationProviderClient,
-     * validates whether they lie within Ethiopia, and listens continuously for movement
-     * to re-query nearby listings in real time.
-     */
     fun startRealtimeLocationUpdates(silent: Boolean = false) {
         if (!locationHelper.hasLocationPermission()) {
             filterState.value = filterState.value.copy(gpsStatus = GpsStatus.PERMISSION_REQUIRED)
@@ -309,13 +388,9 @@ class MellaViewModel(
             gpsStatus = status
         )
         if (!silent) {
-            if (shortName != null) {
-                emitToast("Location updated: $shortName")
-            } else if (inEthiopia) {
-                emitToast("GPS locked in Ethiopia")
-            } else {
-                emitToast("GPS detected outside Ethiopia")
-            }
+            if (shortName != null) emitToast("Location updated: $shortName")
+            else if (inEthiopia) emitToast("GPS locked in Ethiopia")
+            else emitToast("GPS detected outside Ethiopia")
         }
     }
 
@@ -325,7 +400,7 @@ class MellaViewModel(
 
     fun selectConversation(conversationId: String?) {
         activeConversationId.value = conversationId
-        if (conversationId != null) {
+        if (conversationId != null && !isCloudMode) {
             viewModelScope.launch { repository.markConversationRead(conversationId) }
         }
     }
@@ -390,9 +465,14 @@ class MellaViewModel(
 
     fun toggleFavorite(item: ListingWithDistance) {
         viewModelScope.launch {
-            repository.toggleFavorite(item.listing.id, item.isFavorite)
-            val msg = if (!item.isFavorite) "Saved to favorites" else "Removed from favorites"
-            emitToast(msg)
+            if (isCloudMode) {
+                val res = cloud!!.toggleFavorite(item.listing.id, item.isFavorite)
+                if (res.isSuccess) emitToast(if (!item.isFavorite) "Saved to favorites" else "Removed from favorites")
+                else emitToast("Could not update favorite")
+            } else {
+                repository.toggleFavorite(item.listing.id, item.isFavorite)
+                emitToast(if (!item.isFavorite) "Saved to favorites" else "Removed from favorites")
+            }
         }
     }
 
@@ -418,29 +498,72 @@ class MellaViewModel(
         val targetLng = liveCoords?.second ?: location.lng
         val source = if (liveCoords != null) "gps" else "manual"
         val resolvedArea = if (liveCoords != null) nearestEthiopianLocation(targetLat, targetLng) else location
+        val resolvedSubCityEn = if (liveCoords != null && !state.resolvedPlaceShort.isNullOrBlank()) {
+            state.resolvedPlaceShort
+        } else resolvedArea.areaEn
 
         viewModelScope.launch {
-            repository.createListing(
-                title = title,
-                description = description,
-                priceEtb = priceEtb,
-                category = category,
-                conditionKey = conditionKey,
-                cityEn = resolvedArea.cityEn,
-                cityAm = resolvedArea.cityAm,
-                subCityEn = resolvedArea.areaEn,
-                subCityAm = resolvedArea.areaAm,
-                lat = targetLat,
-                lng = targetLng,
-                locationSource = source,
-                photoKey = photoKey,
-                phoneEt = formatEthiopianPhone(phoneEt),
-                storeName = profile.storeName.ifBlank { profile.displayName },
-                isVerified = profile.isVerified,
-                isPromoted = isPromoted
-            )
-            emitToast(if (source == "gps") "Listing published with Ethiopia GPS!" else "Listing published!")
-            onCreated()
+            if (isCloudMode) {
+                val id = "lst_${UUID.randomUUID().toString().take(12)}"
+                val (safeLat, safeLng) = if (category == ListingCategory.PROPERTIES) {
+                    approximatePropertyCoordinates(targetLat, targetLng, id)
+                } else targetLat to targetLng
+
+                val entity = ListingEntity(
+                    id = id,
+                    ownerId = currentUserId!!,
+                    ownerName = profile.storeName.ifBlank { profile.displayName },
+                    ownerVerified = profile.isVerified,
+                    categoryKey = category.key,
+                    titleEn = title.trim(),
+                    titleAm = title.trim(),
+                    descriptionEn = description.trim(),
+                    descriptionAm = description.trim(),
+                    priceEtb = priceEtb,
+                    conditionKey = conditionKey,
+                    cityEn = resolvedArea.cityEn,
+                    cityAm = resolvedArea.cityAm,
+                    subCityEn = resolvedSubCityEn,
+                    subCityAm = resolvedArea.areaAm,
+                    approxLat = safeLat,
+                    approxLng = safeLng,
+                    locationSource = source,
+                    photoKey = photoKey,
+                    phoneEt = formatEthiopianPhone(phoneEt),
+                    isPromoted = false,
+                    isUserOwned = true,
+                    status = "active"
+                )
+                val res = cloud!!.createListing(entity)
+                if (res.isSuccess) {
+                    emitToast(if (source == "gps") "Synced live with GPS!" else "Listing published to cloud!")
+                    onCreated()
+                } else {
+                    emitToast(res.exceptionOrNull()?.localizedMessage ?: "Failed to publish listing")
+                }
+            } else {
+                repository.createListing(
+                    title = title,
+                    description = description,
+                    priceEtb = priceEtb,
+                    category = category,
+                    conditionKey = conditionKey,
+                    cityEn = resolvedArea.cityEn,
+                    cityAm = resolvedArea.cityAm,
+                    subCityEn = resolvedSubCityEn,
+                    subCityAm = resolvedArea.areaAm,
+                    lat = targetLat,
+                    lng = targetLng,
+                    locationSource = source,
+                    photoKey = photoKey,
+                    phoneEt = formatEthiopianPhone(phoneEt),
+                    storeName = profile.storeName.ifBlank { profile.displayName },
+                    isVerified = profile.isVerified,
+                    isPromoted = isPromoted
+                )
+                emitToast(if (source == "gps") "Listing published with Ethiopia GPS!" else "Listing published!")
+                onCreated()
+            }
         }
     }
 
@@ -467,75 +590,76 @@ class MellaViewModel(
         val rawLng = liveCoords?.second ?: location.lng
         val (safeLat, safeLng) = if (category == ListingCategory.PROPERTIES) {
             approximatePropertyCoordinates(rawLat, rawLng, existing.id)
-        } else {
-            rawLat to rawLng
-        }
+        } else rawLat to rawLng
         val source = if (liveCoords != null) "gps" else existing.locationSource
         val area = if (liveCoords != null) nearestEthiopianLocation(rawLat, rawLng) else location
 
-        viewModelScope.launch {
-            repository.updateListing(
-                existing.copy(
-                    titleEn = title.trim(),
-                    titleAm = title.trim(),
-                    descriptionEn = description.trim(),
-                    descriptionAm = description.trim(),
-                    priceEtb = priceEtb,
-                    categoryKey = category.key,
-                    conditionKey = conditionKey,
-                    cityEn = area.cityEn,
-                    cityAm = area.cityAm,
-                    subCityEn = area.areaEn,
-                    subCityAm = area.areaAm,
-                    approxLat = safeLat,
-                    approxLng = safeLng,
-                    locationSource = source,
-                    photoKey = photoKey,
-                    phoneEt = formatEthiopianPhone(phoneEt),
-                    isPromoted = isPromoted,
-                    ownerVerified = isVerified,
-                    status = status
-                )
-            )
-            emitToast("Listing updated in real time")
-            onUpdated()
-        }
-    }
+        val updated = existing.copy(
+            titleEn = title.trim(),
+            titleAm = title.trim(),
+            descriptionEn = description.trim(),
+            descriptionAm = description.trim(),
+            priceEtb = priceEtb,
+            categoryKey = category.key,
+            conditionKey = conditionKey,
+            cityEn = area.cityEn,
+            cityAm = area.cityAm,
+            subCityEn = area.areaEn,
+            subCityAm = area.areaAm,
+            approxLat = safeLat,
+            approxLng = safeLng,
+            locationSource = source,
+            photoKey = photoKey,
+            phoneEt = formatEthiopianPhone(phoneEt),
+            isPromoted = isPromoted,
+            ownerVerified = isVerified,
+            status = status
+        )
 
-    fun toggleListingPromoted(listing: ListingEntity) {
         viewModelScope.launch {
-            repository.setListingPromoted(listing.id, !listing.isPromoted)
-            emitToast(if (!listing.isPromoted) "Listing featured" else "Removed from featured")
-        }
-    }
-
-    fun toggleListingStatus(listing: ListingEntity) {
-        val next = if (listing.status == "active") "paused" else "active"
-        viewModelScope.launch {
-            repository.setListingStatus(listing.id, next)
-            emitToast("Listing marked as $next")
-        }
-    }
-
-    fun toggleListingVerified(listing: ListingEntity) {
-        viewModelScope.launch {
-            repository.setListingVerified(listing.id, !listing.ownerVerified)
-            emitToast(if (!listing.ownerVerified) "Seller verified" else "Verification removed")
+            if (isCloudMode) {
+                val res = cloud!!.updateListing(updated)
+                if (res.isSuccess) {
+                    emitToast("Listing updated in real time")
+                    onUpdated()
+                } else {
+                    emitToast(res.exceptionOrNull()?.localizedMessage ?: "Failed to update listing")
+                }
+            } else {
+                repository.updateListing(updated)
+                emitToast("Listing updated")
+                onUpdated()
+            }
         }
     }
 
     fun deleteListing(listingId: String) {
         viewModelScope.launch {
-            repository.deleteListing(listingId)
-            emitToast("Listing deleted")
+            if (isCloudMode) {
+                val res = cloud!!.deleteListing(listingId)
+                emitToast(if (res.isSuccess) "Listing deleted" else "Could not delete listing")
+            } else {
+                repository.deleteListing(listingId)
+                emitToast("Listing deleted")
+            }
         }
     }
 
     fun startConversation(listing: ListingEntity, onReady: (String) -> Unit) {
         viewModelScope.launch {
-            val convId = repository.startOrGetConversation(listing)
-            activeConversationId.value = convId
-            onReady(convId)
+            if (isCloudMode) {
+                val res = cloud!!.startOrGetConversation(listing)
+                res.onSuccess { convId ->
+                    activeConversationId.value = convId
+                    onReady(convId)
+                }.onFailure {
+                    emitToast("Could not open conversation")
+                }
+            } else {
+                val convId = repository.startOrGetConversation(listing)
+                activeConversationId.value = convId
+                onReady(convId)
+            }
         }
     }
 
@@ -543,93 +667,97 @@ class MellaViewModel(
         if (body.isBlank()) return
         val sender = uiState.value.profile.displayName
         viewModelScope.launch {
-            repository.sendMessage(
-                conversationId = conversation.id,
-                listingId = conversation.listingId,
-                listingTitle = conversation.listingTitle,
-                peerName = conversation.peerName,
-                peerVerified = conversation.peerVerified,
-                senderName = sender,
-                body = body
-            )
+            if (isCloudMode) {
+                val res = cloud!!.sendMessage(conversation, sender, body)
+                if (res.isFailure) emitToast("Failed to send message")
+            } else {
+                repository.sendMessage(
+                    conversationId = conversation.id,
+                    listingId = conversation.listingId,
+                    listingTitle = conversation.listingTitle,
+                    peerName = conversation.peerName,
+                    peerVerified = conversation.peerVerified,
+                    senderName = sender,
+                    body = body
+                )
+            }
         }
     }
 
     fun submitReview(listingId: String, rating: Int, comment: String) {
         if (comment.isBlank()) return
         viewModelScope.launch {
-            repository.addReview(listingId, uiState.value.profile.displayName, rating, comment)
-            emitToast("Review posted")
+            if (isCloudMode) {
+                val res = cloud!!.addReview(listingId, uiState.value.profile.displayName, rating, comment)
+                emitToast(if (res.isSuccess) "Review posted" else "Could not post review")
+            } else {
+                repository.addReview(listingId, uiState.value.profile.displayName, rating, comment)
+                emitToast("Review posted")
+            }
         }
     }
 
     fun submitReport(listing: ListingEntity, reason: String) {
         if (reason.isBlank()) return
         viewModelScope.launch {
-            repository.submitReport(
-                listingId = listing.id,
-                listingTitle = listing.titleEn,
-                reason = reason,
-                reporterName = uiState.value.profile.displayName
-            )
-            emitToast("Report submitted for moderation")
-        }
-    }
-
-    fun updateReportStatus(reportId: String, status: String) {
-        viewModelScope.launch {
-            repository.updateReportStatus(reportId, status)
-            emitToast("Report marked as $status")
+            if (isCloudMode) {
+                val res = cloud!!.submitReport(listing.id, listing.titleEn, reason, uiState.value.profile.displayName)
+                emitToast(
+                    if (res.isSuccess) "Report sent to Admin Portal for review"
+                    else "Could not submit report"
+                )
+            } else {
+                repository.submitReport(
+                    listingId = listing.id,
+                    listingTitle = listing.titleEn,
+                    reason = reason,
+                    reporterName = uiState.value.profile.displayName
+                )
+                emitToast("Report submitted for moderation")
+            }
         }
     }
 
     fun saveProfile(displayName: String, storeName: String, phoneEt: String, isBusiness: Boolean) {
         val current = uiState.value.profile
+        val updated = current.copy(
+            displayName = displayName.trim().ifBlank { current.displayName },
+            storeName = storeName.trim().ifBlank { current.storeName },
+            phoneEt = formatEthiopianPhone(phoneEt),
+            isBusinessAccount = isBusiness
+        )
         viewModelScope.launch {
-            repository.saveProfile(
-                current.copy(
-                    displayName = displayName.trim().ifBlank { current.displayName },
-                    storeName = storeName.trim().ifBlank { current.storeName },
-                    phoneEt = formatEthiopianPhone(phoneEt),
-                    isBusinessAccount = isBusiness
-                )
-            )
-            emitToast("Profile saved")
+            if (isCloudMode) {
+                val res = cloud!!.saveProfile(updated)
+                emitToast(if (res.isSuccess) "Profile synced to cloud" else "Could not save profile")
+            } else {
+                repository.saveProfile(updated)
+                emitToast("Profile saved")
+            }
         }
     }
 
     fun updateProfileAvatar(uri: String) {
         val current = uiState.value.profile
+        val updated = current.copy(avatarUri = uri)
         viewModelScope.launch {
-            repository.saveProfile(current.copy(avatarUri = uri))
-            emitToast("Profile photo updated")
-        }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            repository.setSignedIn(false)
-            emitToast("Signed out")
-        }
-    }
-
-    fun signIn(displayName: String, storeName: String, phoneEt: String) {
-        val current = uiState.value.profile
-        viewModelScope.launch {
-            repository.saveProfile(
-                current.copy(
-                    displayName = displayName.trim().ifBlank { current.displayName },
-                    storeName = storeName.trim().ifBlank { current.storeName },
-                    phoneEt = if (phoneEt.isNotBlank()) formatEthiopianPhone(phoneEt) else current.phoneEt
-                )
-            )
-            repository.setSignedIn(true)
-            emitToast("Welcome back to Mella!")
+            if (isCloudMode) {
+                // Keep local file URI safe inside 600 chars for Firestore profile schema
+                val res = cloud!!.saveProfile(updated)
+                emitToast(if (res.isSuccess) "Profile photo updated" else "Photo saved locally")
+            } else {
+                repository.saveProfile(updated)
+                emitToast("Profile photo updated")
+            }
         }
     }
 
     fun markNotificationsRead() {
-        viewModelScope.launch { repository.markNotificationsRead() }
+        val ids = uiState.value.notifications.filter { !it.isRead }.map { it.id }
+        viewModelScope.launch {
+            if (isCloudMode) cloud!!.markAllNotificationsRead(ids)
+            else repository.markNotificationsRead()
+        }
     }
 
     private fun emitToast(text: String) {
@@ -638,10 +766,13 @@ class MellaViewModel(
 
     class Factory(
         private val repository: MellaRepository,
-        private val locationHelper: LocationHelper
+        private val locationHelper: LocationHelper,
+        private val cloud: MellaFirestoreDataSource? = null,
+        private val currentUserId: String? = null,
+        private val firebaseUser: FirebaseUser? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MellaViewModel(repository, locationHelper) as T
+            MellaViewModel(repository, locationHelper, cloud, currentUserId, firebaseUser) as T
     }
 }

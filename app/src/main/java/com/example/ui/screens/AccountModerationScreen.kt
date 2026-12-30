@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -44,13 +41,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AppLanguage
-import com.example.data.model.ReportEntity
-import com.example.data.model.ReportStatus
 import com.example.data.model.UserProfileEntity
 import com.example.data.model.isValidEthiopianPhone
 import com.example.i18n.MellaCopy
 import com.example.ui.theme.BerryMagenta
-import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.DarkTeal
 import com.example.ui.theme.FreshEmerald
 import com.example.ui.theme.FreshEmeraldSoft
@@ -59,20 +53,20 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MellaBackground
 import com.example.ui.theme.MellaBorder
 import com.example.ui.theme.MellaSurface
-import com.example.ui.theme.VibrantViolet
-import com.example.ui.theme.VibrantVioletSoft
 
+/**
+ * Account settings screen for sellers & buyers.
+ * Admin moderation and console actions live exclusively on the separate Web Admin Portal.
+ */
 @Composable
 fun AccountModerationScreen(
     profile: UserProfileEntity,
+    userEmail: String,
     language: AppLanguage,
-    reports: List<ReportEntity>,
     strings: MellaCopy,
     onBack: () -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
-    onSaveProfile: (String, String, String, Boolean) -> Unit,
-    onUpdateReportStatus: (String, String) -> Unit,
-    onOpenAdminConsole: () -> Unit
+    onSaveProfile: (String, String, String, Boolean) -> Unit
 ) {
     BackHandler { onBack() }
 
@@ -111,35 +105,12 @@ fun AccountModerationScreen(
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Real-Time Admin Console Launch Card
-            item {
-                Button(
-                    onClick = onOpenAdminConsole,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = VibrantViolet),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("open_admin_console_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Security,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (language == AppLanguage.AM) "የአስተዳዳሪ ማዕከልን ክፈት" else "Open Real-Time Admin Console",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-
-            // Honest local storage status banner
+            // Live Firestore Cloud Sync Status Banner
             item {
                 Surface(
-                    color = VibrantVioletSoft,
+                    color = FreshEmeraldSoft,
                     shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, FreshEmerald.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -147,17 +118,28 @@ fun AccountModerationScreen(
                         modifier = Modifier.padding(14.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CloudOff,
+                            imageVector = Icons.Filled.CloudDone,
                             contentDescription = null,
-                            tint = VibrantViolet,
-                            modifier = Modifier.size(20.dp)
+                            tint = FreshEmerald,
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = strings.localStorageNotice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkPrimary
-                        )
+                        Column {
+                            Text(
+                                text = strings.localStorageNotice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DarkTeal,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (userEmail.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = userEmail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSecondary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -278,7 +260,7 @@ fun AccountModerationScreen(
                         }
                         Button(
                             onClick = {
-                                if (!isValidEthiopianPhone(phone)) {
+                                if (phone.isNotBlank() && !isValidEthiopianPhone(phone)) {
                                     phoneError = "Enter valid +251 9XX XXX XXX format"
                                 } else {
                                     onSaveProfile(displayName, storeName, phone, isBusiness)
@@ -292,96 +274,6 @@ fun AccountModerationScreen(
                                 .testTag("save_profile_button")
                         ) {
                             Text(strings.saveProfile)
-                        }
-                    }
-                }
-            }
-
-            // Admin Moderation Preview Queue
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Filled.Security,
-                        contentDescription = null,
-                        tint = BerryMagenta,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "${strings.moderationQueue} (${reports.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = InkPrimary
-                    )
-                }
-            }
-
-            if (reports.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MellaSurface,
-                        border = BorderStroke(1.dp, MellaBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = strings.noReportsTitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkSecondary,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            } else {
-                items(reports, key = { it.id }) { rep ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MellaSurface,
-                        border = BorderStroke(1.dp, MellaBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = rep.listingTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = InkPrimary
-                                )
-                                Text(
-                                    text = rep.status.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (rep.status == ReportStatus.PENDING.key) CoralAlert else FreshEmerald,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = rep.reason,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
-                            )
-                            if (rep.status == ReportStatus.PENDING.key) {
-                                Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        onClick = { onUpdateReportStatus(rep.id, ReportStatus.DISMISSED.key) },
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(strings.dismiss)
-                                    }
-                                    Button(
-                                        onClick = { onUpdateReportStatus(rep.id, ReportStatus.RESOLVED.key) },
-                                        shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = FreshEmerald),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(strings.resolve)
-                                    }
-                                }
-                            }
                         }
                     }
                 }
