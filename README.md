@@ -49,10 +49,11 @@ Sign in with `itsnz333@gmail.com` works automatically. To grant another Google u
 ## Building the Android APK
 1. Push your changes to GitHub.
 2. Open your repo on GitHub → **Actions** tab → click the latest **Build Debug APK** run.
-3. Under **Artifacts**, download **`Mella-debug-apk`**, unzip it, and install `app-debug.apk` on Android 7.0+ (`minSdk = 24`, required by Firebase Auth).
+3. Under **Artifacts**, download **`Mella-debug-apk`**, unzip it, and install `app-debug.apk` on Android 6.0+ (`minSdk = 23`, using Firebase BoM `34.12.0`).
 
-### Note on Google Sign-In for GitHub-built APKs
-Google Sign-In checks the signing certificate SHA-1 registered in Firebase. If your GitHub Actions workflow generates a temporary debug keystore, download the matching SHA-1 and add it under **Firebase Console → Project Settings → Your apps → Android (`com.aistudio.mellamarket.etkqzm`) → Add fingerprint** (or commit your release/upload keystore via GitHub Secrets).
+### Note on Google Sign-In & `google-services.json` in GitHub Actions
+- Make sure `app/google-services.json` is included in your GitHub repository **or** add its full JSON contents as a GitHub Actions secret named **`GOOGLE_SERVICES_JSON`** (**Settings → Secrets and variables → Actions**). Without it, the Google Services plugin cannot generate `default_web_client_id`.
+- Google Sign-In checks the signing certificate SHA-1 registered in Firebase. If your GitHub Actions workflow generates a temporary debug keystore, add its SHA-1 under **Firebase Console → Project Settings → Your apps → Android (`com.aistudio.mellamarket.etkqzm`) → Add fingerprint**.
 
 ---
 
