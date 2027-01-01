@@ -2,8 +2,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  RecaptchaVerifier,
-  signInWithPhoneNumber,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
@@ -78,6 +76,7 @@ const ICONS = {
   shield: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>`,
   pause: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`,
   play: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`,
+  mic: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>`,
 };
 
 const CAT_ICONS = {
@@ -222,7 +221,10 @@ const state = {
   loadingListings: true,
   reportTarget: null,
   formDraft: null,
+  voiceListening: false,
 };
+
+let speechRec = null;
 
 let unsubs = [];
 let unsubChat = null;
@@ -395,34 +397,63 @@ window.addEventListener("popstate", () => {
   if (state.user) applyHash();
 });
 
-// ---- Auth Logic (Google Popup + Phone SMS OTP) ----
+// ---- Auth Logic (One-Tap Google Sign-In + Quick Sign-Up without SMS/Email verification) ----
+const PENDING_SIGNUP_KEY = "mella_pending_signup";
+const ALLOWED_SIGNUP_METHODS = new Set(["google", "phone", "email", "both"]);
+
+function savePendingSignup(data) {
+  try { sessionStorage.setItem(PENDING_SIGNUP_KEY, JSON.stringify(data)); } catch (_) {}
+}
+
+function consumePendingSignup() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_SIGNUP_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+function clearPendingSignup() {
+  try { sessionStorage.removeItem(PENDING_SIGNUP_KEY); } catch (_) {}
+}
+
 function updateAuthCopy() {
   const am = state.lang === "am";
   $("auth-lang-btn").textContent = am ? "EN" : "አማ";
   $("auth-heading").textContent = am ? "ወደ ሜላ እንኳን በደህና መጡ" : "Welcome to Mella";
   $("auth-sub").textContent = am
-    ? "በGoogle (ኢሜይል) ወይም በስልክ ቁጥርዎ በመግባት በአቅራቢያዎ ያሉ እቃዎችን በቀጥታ ያግኙ።"
-    : "Sign in or create an account with Google (email) or your phone number to sync live across devices and web.";
-  $("tab-google").textContent = am ? "Google / ኢሜይል" : "Google / Email";
-  $("tab-phone").textContent = am ? "ስልክ ቁጥር" : "Phone";
+    ? "ያለ SMS ኮድ ወይም የኢሜይል ማረጋገጫ በቀላሉ ይመዝገቡ ወይም በአንድ ንኪኪ ይግቡ።"
+    : "Sign up easily with your phone number or email — no SMS code or email verification required.";
+  $("tab-google").textContent = am ? "ግባ" : "Sign In";
+  $("tab-phone").textContent = am ? "ይመዝገቡ" : "Quick Sign Up";
   $("auth-bullet-1").textContent = am ? "በFirebase Firestore የቀጥታ ማመሳሰል" : "Real-time sync across devices & web";
   $("auth-bullet-2").textContent = am ? "የቀጥታ GPS አካባቢ ፍለጋ በኢትዮጵያ" : "Automatic GPS nearby discovery in Ethiopia";
   $("btn-google-signin").textContent = am ? "በGoogle ይግቡ" : "Continue with Google";
-  $("btn-switch-phone").textContent = am ? "በስልክ ቁጥር ይግቡ / ይመዝገቡ" : "Sign in / Sign up with Phone";
-  $("phone-hint").textContent = am
-    ? "በስልክ ቁጥርዎ አዲስ መለያ ይፍጠሩ ወይም ይግቡ — ባለ 6 አሃዝ የSMS ኮድ እንልክልዎታለን።"
-    : "Enter your phone number to sign up or log in. We'll send a 6-digit SMS verification code.";
-  $("btn-send-otp").textContent = am ? "የSMS ኮድ ላክ" : "Send Verification Code";
-  $("btn-verify-otp").textContent = am ? "አረጋግጥ እና ግባ" : "Verify & Continue";
+  $("btn-switch-phone").textContent = am ? "በስልክ ወይም በኢሜይል ይመዝገቡ" : "New user? Sign up with Phone or Email";
+  $("signup-no-verify-note").textContent = am
+    ? "የSMS ኮድ ወይም የኢሜይል ማረጋገጫ አያስፈልግም — መረጃዎን አስገብተው ወዲያውኑ ይጀምሩ።"
+    : "No SMS code or email verification needed — enter your details to get started right away.";
+  $("signup-name-input").placeholder = am ? "ሙሉ ስም *" : "Full name *";
+  $("signup-store-input").placeholder = am ? "የመደብር / ንግድ ስም (አማራጭ)" : "Store / Business name (optional)";
+  $("signup-phone-input").placeholder = am ? "ስልክ ቁጥር (SMS አይላክም) +251 911 234 567" : "Phone number (no SMS sent) e.g. +251 911 234 567";
+  $("signup-email-input").placeholder = am ? "ኢሜይል (ማረጋገጫ አያስፈልግም)" : "Email address (no verification) e.g. name@example.com";
+  $("signup-biz-label").textContent = am ? "የንግድ / ሻጭ መለያ" : "Business / Seller account";
+  $("btn-quick-signup").textContent = am ? "መለያ ፍጠር እና ቀጥል" : "Save Details & Continue";
+  $("signup-helper-note").textContent = am
+    ? "Google መግቢያ አንድ ጊዜ ብቻ መለያዎን እና ማስታወቂያዎችዎን ለመጠበቅ ያገለግላል፤ ምንም የSMS ወይም የኢሜይል ኮድ አይላክም።"
+    : "One-tap Google sign-in secures your account so your profile and listings stay protected across Android and web — no SMS or email code is sent.";
 }
 
 function selectAuthTab(mode) {
   $("auth-error").textContent = "";
-  const isPhone = mode === "phone";
-  $("tab-google").classList.toggle("active", !isPhone);
-  $("tab-phone").classList.toggle("active", isPhone);
-  $("panel-google").classList.toggle("hidden", isPhone);
-  $("panel-phone").classList.toggle("hidden", !isPhone);
+  const isSignup = mode === "phone";
+  $("tab-google").classList.toggle("active", !isSignup);
+  $("tab-phone").classList.toggle("active", isSignup);
+  $("panel-google").classList.toggle("hidden", isSignup);
+  $("panel-phone").classList.toggle("hidden", !isSignup);
 }
 
 $("auth-lang-btn").onclick = () => {
@@ -435,6 +466,7 @@ $("btn-switch-phone").onclick = () => selectAuthTab("phone");
 
 $("btn-google-signin").onclick = async () => {
   $("auth-error").textContent = "";
+  clearPendingSignup();
   try {
     await signInWithPopup(auth, new GoogleAuthProvider());
   } catch (err) {
@@ -442,84 +474,107 @@ $("btn-google-signin").onclick = async () => {
   }
 };
 
-let recaptchaVerifier = null;
-let confirmationResult = null;
-
-$("btn-send-otp").onclick = async () => {
+$("panel-phone").onsubmit = async (e) => {
+  e.preventDefault();
   $("auth-error").textContent = "";
-  const phone = normalizePhone($("auth-phone-input").value);
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-    $("auth-error").textContent = "Enter a valid phone number (e.g. +251 911 234 567 or 0911234567).";
+  const am = state.lang === "am";
+  const cleanName = $("signup-name-input").value.trim().slice(0, 80);
+  const cleanStore = $("signup-store-input").value.trim().slice(0, 80);
+  const rawPhone = $("signup-phone-input").value.trim();
+  const digitsOnly = rawPhone.replace(/\D/g, "");
+  const hasPhone = digitsOnly.length > 0 && digitsOnly !== "251";
+  const normalizedPhone = hasPhone ? normalizePhone(rawPhone) : "";
+  const cleanEmail = $("signup-email-input").value.trim().slice(0, 160);
+  const isBiz = $("signup-biz-check").checked;
+
+  if (cleanName.length < 2) {
+    $("auth-error").textContent = am ? "እባክዎ ሙሉ ስምዎን ያስገቡ።" : "Please enter your full name.";
     return;
   }
-  try {
-    if (!recaptchaVerifier) {
-      recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
-    }
-    $("btn-send-otp").disabled = true;
-    confirmationResult = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
-    $("phone-step-send").classList.add("hidden");
-    $("phone-step-verify").classList.remove("hidden");
-    $("phone-info").textContent = `Verification code sent to ${phone}.`;
-  } catch (err) {
-    if (recaptchaVerifier) {
-      try { recaptchaVerifier.clear(); } catch (_) {}
-      recaptchaVerifier = null;
-    }
-    const msg = (err && err.message) || "";
-    $("auth-error").textContent = msg.includes("operation-not-allowed")
-      ? "Phone Sign-In isn't enabled yet. Turn it on in Firebase Console → Authentication → Sign-in method → Phone."
-      : msg || "Could not send verification code.";
-  } finally {
-    $("btn-send-otp").disabled = false;
-  }
-};
-
-$("btn-verify-otp").onclick = async () => {
-  $("auth-error").textContent = "";
-  const code = $("auth-otp-input").value.trim();
-  if (!confirmationResult || code.length < 6) {
-    $("auth-error").textContent = "Enter the 6-digit SMS verification code.";
+  if (!normalizedPhone && !cleanEmail) {
+    $("auth-error").textContent = am
+      ? "እባክዎ ቢያንስ ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።"
+      : "Please enter at least a phone number or an email address.";
     return;
   }
-  try {
-    $("btn-verify-otp").disabled = true;
-    await confirmationResult.confirm(code);
-  } catch (err) {
-    $("auth-error").textContent = err?.message || "Invalid verification code.";
-  } finally {
-    $("btn-verify-otp").disabled = false;
+  if (normalizedPhone && !/^\+[1-9]\d{7,14}$/.test(normalizedPhone)) {
+    $("auth-error").textContent = am
+      ? "ትክክለኛ ስልክ ቁጥር ያስገቡ (ለምሳሌ 0911234567 ወይም +251 911 234 567)።"
+      : "Enter a valid phone number (e.g. 0911234567 or +251 911 234 567).";
+    return;
   }
-};
+  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    $("auth-error").textContent = am ? "ትክክለኛ የኢሜይል አድራሻ ያስገቡ።" : "Please enter a valid email address.";
+    return;
+  }
 
-$("btn-change-phone").onclick = () => {
-  confirmationResult = null;
-  $("auth-otp-input").value = "";
-  $("auth-error").textContent = "";
-  $("phone-step-verify").classList.add("hidden");
-  $("phone-step-send").classList.remove("hidden");
+  const signupMethod = normalizedPhone && cleanEmail ? "both" : normalizedPhone ? "phone" : "email";
+  savePendingSignup({
+    displayName: cleanName,
+    storeName: cleanStore || `${cleanName} Store`.slice(0, 80),
+    phoneEt: normalizedPhone.slice(0, 30),
+    email: cleanEmail,
+    businessAccount: isBiz,
+    signupMethod,
+  });
+
+  try {
+    $("btn-quick-signup").disabled = true;
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (err) {
+    $("auth-error").textContent = err?.message || "Could not complete sign-up.";
+  } finally {
+    $("btn-quick-signup").disabled = false;
+  }
 };
 
 // ---- Real-Time Firestore Bootstrap ----
 async function ensureProfileDoc(user) {
+  const pending = consumePendingSignup();
   const ref = doc(db, "users", user.uid);
   const snap = await getDoc(ref);
+  const authEmail = (user.email || "").trim().slice(0, 160);
+  const authPhone = (user.phoneNumber || "").trim().slice(0, 30);
+
   if (!snap.exists()) {
-    const safeName = (user.displayName && user.displayName.trim()) ||
-      (user.phoneNumber && user.phoneNumber.trim()) ||
+    const safeName = (pending && pending.displayName) ||
+      (user.displayName && user.displayName.trim()) ||
+      authPhone ||
+      (authEmail ? authEmail.split("@")[0] : "") ||
       "Mella User";
+    const safeMethod = (pending && ALLOWED_SIGNUP_METHODS.has(pending.signupMethod)) ? pending.signupMethod : "google";
     await setDoc(ref, {
       userId: user.uid,
       displayName: safeName.slice(0, 80),
-      storeName: `${safeName} Store`.slice(0, 80),
-      phoneEt: (user.phoneNumber || "").slice(0, 30),
+      storeName: ((pending && pending.storeName) || `${safeName} Store`).slice(0, 80),
+      phoneEt: ((pending && pending.phoneEt) || authPhone).slice(0, 30),
+      email: ((pending && pending.email) || authEmail).slice(0, 160),
       avatarUri: (user.photoURL && user.photoURL.length <= 600) ? user.photoURL : "",
-      businessAccount: true,
+      businessAccount: pending ? Boolean(pending.businessAccount) : true,
+      signupMethod: safeMethod,
       verified: false,
       verificationStatus: "pending",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } else if (pending) {
+    const existing = snap.data() || {};
+    const updates = {
+      businessAccount: Boolean(pending.businessAccount),
+      updatedAt: serverTimestamp(),
+    };
+    if (pending.displayName) updates.displayName = pending.displayName.slice(0, 80);
+    if (pending.storeName) updates.storeName = pending.storeName.slice(0, 80);
+    if (pending.phoneEt) updates.phoneEt = pending.phoneEt.slice(0, 30);
+    if (pending.email) updates.email = pending.email.slice(0, 160);
+    else if (!existing.email && authEmail) updates.email = authEmail;
+    if (ALLOWED_SIGNUP_METHODS.has(pending.signupMethod)) updates.signupMethod = pending.signupMethod;
+    await updateDoc(ref, updates);
+  } else {
+    const existing = snap.data() || {};
+    if (!existing.email && authEmail) {
+      await updateDoc(ref, { email: authEmail, updatedAt: serverTimestamp() });
+    }
   }
 }
 
@@ -1013,6 +1068,7 @@ function renderHome(main) {
         <div class="search-box">
           ${ICONS.search}
           <input id="home-search-input" type="search" placeholder="${safeText(c.searchPlaceholder)}" value="${safeText(state.search)}" />
+          <button id="btn-voice-search" class="voice-mic-btn ${state.voiceListening ? "listening" : ""}" type="button" aria-label="${state.lang === "am" ? "በድምጽ ይፈልጉ" : "Voice search"}">${ICONS.mic}</button>
         </div>
         <button class="filter-sq-btn" id="btn-open-filters" type="button" aria-label="Filters">${ICONS.filter}</button>
       </div>
@@ -1057,6 +1113,50 @@ function renderHome(main) {
   $("home-search-input").oninput = (e) => {
     state.search = e.target.value;
     updateHomeGridOnly();
+  };
+  $("btn-voice-search").onclick = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast(state.lang === "am" ? "በዚህ አሳሽ ላይ የድምጽ ፍለጋ አይደገፍም።" : "Voice search isn't supported in this browser.");
+      return;
+    }
+    if (state.voiceListening && speechRec) {
+      try { speechRec.stop(); } catch (_) {}
+      return;
+    }
+    speechRec = new SpeechRec();
+    speechRec.lang = state.lang === "am" ? "am-ET" : "en-US";
+    speechRec.interimResults = true;
+    speechRec.maxAlternatives = 1;
+    speechRec.onstart = () => {
+      state.voiceListening = true;
+      const btn = $("btn-voice-search");
+      if (btn) btn.classList.add("listening");
+      showToast(state.lang === "am" ? "በአማርኛ እያዳመጠ ነው..." : "Listening in English...");
+    };
+    speechRec.onresult = (ev) => {
+      const transcript = Array.from(ev.results).map((r) => r[0].transcript).join(" ").trim();
+      state.search = transcript;
+      const input = $("home-search-input");
+      if (input) input.value = transcript;
+      updateHomeGridOnly();
+    };
+    speechRec.onerror = (ev) => {
+      state.voiceListening = false;
+      const btn = $("btn-voice-search");
+      if (btn) btn.classList.remove("listening");
+      if (ev.error === "not-allowed") {
+        showToast(state.lang === "am" ? "የማይክሮፎን ፈቃድ ያስፈልጋል።" : "Allow microphone access to use voice search.");
+      } else if (ev.error !== "aborted") {
+        showToast(state.lang === "am" ? "አልተሰማም። እንደገና ይሞክሩ።" : "Didn't catch that. Try again.");
+      }
+    };
+    speechRec.onend = () => {
+      state.voiceListening = false;
+      const btn = $("btn-voice-search");
+      if (btn) btn.classList.remove("listening");
+    };
+    try { speechRec.start(); } catch (_) { state.voiceListening = false; }
   };
   document.querySelectorAll("[data-cat]").forEach((btn) => {
     btn.onclick = () => { state.category = btn.dataset.cat; render(); };
@@ -2054,6 +2154,10 @@ function renderAccount(main) {
             <label class="field-label" for="p-phone">Ethiopian Phone (+251)</label>
             <input id="p-phone" class="input" type="tel" placeholder="+251 911 234 567" value="${safeText(p.phoneEt || state.user.phoneNumber || "")}" maxlength="30" />
           </div>
+          <div>
+            <label class="field-label" for="p-email">Contact Email</label>
+            <input id="p-email" class="input" type="email" placeholder="name@example.com" value="${safeText(p.email || state.user.email || "")}" maxlength="160" />
+          </div>
           <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.92rem; padding:4px 0;">
             <span>Business seller profile</span>
             <input id="p-biz" type="checkbox" ${p.businessAccount !== false ? "checked" : ""} style="width:20px; height:20px; accent-color:var(--magenta);" />
@@ -2072,8 +2176,13 @@ function renderAccount(main) {
     e.preventDefault();
     $("p-error").textContent = "";
     const rawPhone = $("p-phone").value.trim();
+    const rawEmail = $("p-email").value.trim().slice(0, 160);
     if (!isValidOptionalPhone(rawPhone)) {
       $("p-error").textContent = "Enter a valid phone number (e.g. +251 911 234 567 or 0911234567).";
+      return;
+    }
+    if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      $("p-error").textContent = "Please enter a valid email address.";
       return;
     }
     try {
@@ -2081,6 +2190,7 @@ function renderAccount(main) {
         displayName: $("p-name").value.trim().slice(0, 80) || "Mella User",
         storeName: $("p-store").value.trim().slice(0, 80) || "My Store",
         phoneEt: normalizePhone(rawPhone).slice(0, 30),
+        email: rawEmail,
         businessAccount: $("p-biz").checked,
         updatedAt: serverTimestamp(),
       });

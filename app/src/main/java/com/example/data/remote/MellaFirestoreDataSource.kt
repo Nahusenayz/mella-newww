@@ -161,28 +161,74 @@ class MellaFirestoreDataSource(
             .handleStreamError(OperationType.LIST, "reviews?listingId=$listingId", currentUserId)
 
     // --- User Profile Bootstrap ---
-    suspend fun ensureUserProfile(user: FirebaseUser): Result<Unit> {
+    suspend fun ensureUserProfile(
+        user: FirebaseUser,
+        pendingSignup: PendingSignupData? = null
+    ): Result<Unit> {
         val path = "users/${user.uid}"
         return try {
             val docRef = db.collection("users").document(user.uid)
             val snap = docRef.get().await()
+            val authEmail = user.email?.trim().orEmpty().take(160)
+            val authPhone = user.phoneNumber?.trim().orEmpty().take(30)
+            val allowedMethods = setOf("google", "phone", "email", "both")
+
             if (!snap.exists()) {
-                val safeName = user.displayName?.trim().takeUnless { it.isNullOrBlank() }
-                    ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+                val safeName = pendingSignup?.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.displayName?.trim().takeUnless { it.isNullOrBlank() }
+                    ?: authPhone.takeIf { it.isNotBlank() }
+                    ?: authEmail.substringBefore('@').takeIf { it.isNotBlank() }
                     ?: "Mella User"
+                val safeStore = pendingSignup?.storeName?.takeIf { it.isNotBlank() }
+                    ?: "$safeName Store"
+                val safePhone = pendingSignup?.phoneEt?.takeIf { it.isNotBlank() } ?: authPhone
+                val safeEmail = pendingSignup?.email?.takeIf { it.isNotBlank() } ?: authEmail
+                val safeMethod = pendingSignup?.signupMethod?.takeIf { it in allowedMethods } ?: "google"
                 val payload = mapOf(
                     "userId" to user.uid,
                     "displayName" to safeName.take(80),
-                    "storeName" to "$safeName Store".take(80),
-                    "phoneEt" to (user.phoneNumber?.take(30) ?: ""),
+                    "storeName" to safeStore.take(80),
+                    "phoneEt" to safePhone.take(30),
+                    "email" to safeEmail.take(160),
                     "avatarUri" to (user.photoUrl?.toString()?.take(600) ?: ""),
-                    "businessAccount" to true,
+                    "businessAccount" to (pendingSignup?.isBusinessAccount ?: true),
+                    "signupMethod" to safeMethod,
                     "verified" to false,
                     "verificationStatus" to "pending",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+            } else if (pendingSignup != null) {
+                val updates = mutableMapOf<String, Any>(
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "businessAccount" to pendingSignup.isBusinessAccount
+                )
+                if (pendingSignup.displayName.isNotBlank()) {
+                    updates["displayName"] = pendingSignup.displayName.take(80)
+                }
+                if (pendingSignup.storeName.isNotBlank()) {
+                    updates["storeName"] = pendingSignup.storeName.take(80)
+                }
+                if (pendingSignup.phoneEt.isNotBlank()) {
+                    updates["phoneEt"] = pendingSignup.phoneEt.take(30)
+                }
+                if (pendingSignup.email.isNotBlank()) {
+                    updates["email"] = pendingSignup.email.take(160)
+                } else if (snap.getString("email").isNullOrBlank() && authEmail.isNotBlank()) {
+                    updates["email"] = authEmail
+                }
+                if (pendingSignup.signupMethod in allowedMethods) {
+                    updates["signupMethod"] = pendingSignup.signupMethod
+                }
+                docRef.update(updates).await()
+            } else if (snap.getString("email").isNullOrBlank() && authEmail.isNotBlank()) {
+                docRef.update(
+                    mapOf(
+                        "email" to authEmail,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

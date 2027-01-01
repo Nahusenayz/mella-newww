@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -61,11 +67,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.model.AppLanguage
@@ -79,6 +87,7 @@ import com.example.ui.MellaUiState
 import com.example.ui.components.CategoryRingStrip
 import com.example.ui.components.DiscoveryListingCard
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.VoiceSearchSheet
 import com.example.ui.theme.BerryMagenta
 import com.example.ui.theme.BerryMagentaBlush
 import com.example.ui.theme.DarkTeal
@@ -110,10 +119,34 @@ fun HomeDiscoveryScreen(
     onOpenAccount: () -> Unit,
     onMarkNotificationsRead: () -> Unit
 ) {
+    val context = LocalContext.current
     var showFilterSheet by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(false) }
+    var showVoiceSearchSheet by remember { mutableStateOf(false) }
     val unreadNotifs = state.notifications.count { !it.isRead }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showVoiceSearchSheet = true
+        } else {
+            Toast.makeText(context, strings.micPermissionNeeded, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val onVoiceSearchClick = {
+        val hasMic = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            showVoiceSearchSheet = true
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     val cityTitle = state.resolvedPlaceShort?.takeIf { it.isNotBlank() }
         ?: if (state.language == AppLanguage.AM) {
@@ -313,13 +346,29 @@ fun HomeDiscoveryScreen(
                         )
                     },
                     trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier.testTag("clear_search_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Clear search",
+                                        tint = InkSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onVoiceSearchClick,
+                                modifier = Modifier.testTag("voice_search_button")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear search",
-                                    tint = InkSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Filled.Mic,
+                                    contentDescription = strings.voiceSearch,
+                                    tint = BerryMagenta,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -663,5 +712,14 @@ fun HomeDiscoveryScreen(
                 }
             }
         }
+    }
+
+    if (showVoiceSearchSheet) {
+        VoiceSearchSheet(
+            initialLanguage = state.language,
+            strings = strings,
+            onResult = { spoken -> onSearchChange(spoken) },
+            onDismiss = { showVoiceSearchSheet = false }
+        )
     }
 }

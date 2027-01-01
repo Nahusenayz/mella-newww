@@ -57,7 +57,9 @@ test("Users can manage own profile but cannot read another user's PII or self-ve
       displayName: "Selamawit",
       storeName: "Selam Store",
       phoneEt: "+251 911 234 567",
+      email: "selam@example.com",
       businessAccount: true,
+      signupMethod: "both",
       verified: false,
       verificationStatus: "pending",
       createdAt: ts,
@@ -67,6 +69,8 @@ test("Users can manage own profile but cannot read another user's PII or self-ve
 
   await assertFails(bob.collection("users").doc(ALICE_UID).get());
   await assertFails(alice.collection("users").doc(ALICE_UID).update({ verified: true, updatedAt: nowPast(500) }));
+  await assertFails(alice.collection("users").doc(ALICE_UID).update({ signupMethod: "invalid", updatedAt: nowPast(500) }));
+  await assertSucceeds(alice.collection("users").doc(ALICE_UID).update({ email: "selam.shop@example.com", updatedAt: nowPast(500) }));
   await assertFails(
     alice.collection("users").doc(BOB_UID).set({
       userId: BOB_UID,

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
@@ -32,29 +33,62 @@ fun normalizePhoneForFirebase(raw: String): String {
     }
 }
 
-private fun friendlyPhoneError(e: Exception, isAmharic: Boolean): String {
+internal fun friendlyPhoneError(e: Exception, isAmharic: Boolean): String {
     val msg = e.localizedMessage.orEmpty()
-    val lower = msg.lowercase()
+    val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+    val lower = "$code $msg".lowercase()
     return when {
-        lower.contains("operation-not-allowed") || lower.contains("provider is disabled") ->
+        lower.contains("sms unable to be sent") ||
+            lower.contains("17006") ||
+            lower.contains("region enabled") ->
+            if (isAmharic) {
+                "ለዚህ አገር/ክልል የSMS መልዕክት ገና አልነቃም። በFirebase Console → Authentication → Settings → SMS region policy ውስጥ ኢትዮጵያን (+251) ያንቁ — ወይም በGoogle ይግቡ።"
+            } else {
+                "SMS is not enabled for this region yet. Allow Ethiopia (+251) in Firebase Console → Authentication → Settings → SMS region policy, or continue with Google."
+            }
+        lower.contains("web operation was canceled") ||
+            lower.contains("recaptcha") ||
+            lower.contains("integrity") ||
+            lower.contains("cannot_bind_to_service") ->
+            if (isAmharic) {
+                "የደህንነት ማረጋገጫው ተቋርጧል። እባክዎ እንደገና ይሞክሩ እና ማረጋገጫውን ያጠናቅቁ — ወይም በGoogle ይግቡ።"
+            } else {
+                "Verification check was canceled or could not complete on this device. Please try again, or continue with Google."
+            }
+        lower.contains("operation-not-allowed") ||
+            lower.contains("error_operation_not_allowed") ||
+            lower.contains("provider is disabled") ->
             if (isAmharic) {
                 "በስልክ መግባት በFirebase Console ውስጥ አልነቃም (Authentication → Sign-in method → Phone)።"
             } else {
                 "Phone Sign-In isn't enabled yet. Turn it on in Firebase Console → Authentication → Sign-in method → Phone."
             }
-        lower.contains("invalid-phone-number") || lower.contains("e.164") ->
+        lower.contains("invalid-phone-number") ||
+            lower.contains("error_invalid_phone_number") ||
+            lower.contains("e.164") ->
             if (isAmharic) {
                 "ትክክለኛ ስልክ ቁጥር ያስገቡ (ለምሳሌ +251911234567)።"
             } else {
                 "Enter a valid phone number in international format (e.g. +251911234567)."
             }
-        lower.contains("too-many-requests") || lower.contains("quota") ->
+        lower.contains("too-many-requests") ||
+            lower.contains("error_quota_exceeded") ||
+            lower.contains("quota") ||
+            lower.contains("billing") ->
             if (isAmharic) {
-                "ብዙ ሙከራዎች ተደርገዋል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ።"
+                "የSMS ገደብ ተሞልቷል። እባክዎ ትንሽ ቆይተው እንደገና ይሞክሩ ወይም በGoogle ይግቡ።"
             } else {
-                "Too many SMS requests. Please wait a moment and try again."
+                "SMS request limit reached. Please wait a moment, add a test phone number in Firebase Console, or continue with Google."
             }
-        e is FirebaseAuthInvalidCredentialsException || lower.contains("invalid-verification-code") ->
+        lower.contains("session-expired") || lower.contains("expired") ->
+            if (isAmharic) {
+                "የማረጋገጫ ኮዱ ጊዜው አልፏል። እባክዎ አዲስ ኮድ ይጠይቁ።"
+            } else {
+                "The verification code expired. Please request a new SMS code."
+            }
+        e is FirebaseAuthInvalidCredentialsException ||
+            lower.contains("invalid-verification-code") ||
+            lower.contains("error_invalid_verification_code") ->
             if (isAmharic) {
                 "የማረጋገጫ ኮዱ ትክክል አይደለም። እንደገና ይሞክሩ።"
             } else {

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.util.Patterns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +29,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,8 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,15 +67,16 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.remote.PendingSignupData
+import com.example.data.remote.PendingSignupStore
 import com.example.data.remote.attemptAutoSignIn
 import com.example.data.remote.normalizePhoneForFirebase
 import com.example.data.remote.onGoogleSignInClicked
-import com.example.data.remote.startPhoneNumberVerification
-import com.example.data.remote.verifyPhoneCode
 import com.example.ui.theme.BerryMagenta
 import com.example.ui.theme.BerryMagentaBlush
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.FreshEmerald
+import com.example.ui.theme.FreshEmeraldSoft
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.MellaBackground
@@ -78,16 +84,16 @@ import com.example.ui.theme.MellaBorder
 import com.example.ui.theme.MellaSurface
 import com.example.ui.theme.MellaSurfaceSubtle
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.PhoneAuthProvider
 
 private enum class AuthMethodTab {
-    GOOGLE,
-    PHONE
+    SIGN_IN,
+    QUICK_SIGN_UP
 }
 
 /**
- * Auth-gated Sign-In & Sign-Up screen supporting Google (Email) via Jetpack Credential Manager
- * and Phone Number SMS OTP verification via Firebase Phone Auth.
+ * Auth-gated Sign-In & Quick Sign-Up screen.
+ * Quick Sign-Up records full name, store name, phone number, email address, and account type
+ * directly into Firestore without requiring SMS OTP or email verification links.
  */
 @Composable
 fun GoogleAuthScreen(
@@ -98,15 +104,16 @@ fun GoogleAuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var isAmharic by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableStateOf(AuthMethodTab.GOOGLE) }
+    var activeTab by remember { mutableStateOf(AuthMethodTab.SIGN_IN) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    // Quick Sign-Up fields (no SMS OTP or email verification code required)
+    var fullName by remember { mutableStateOf("") }
+    var storeName by remember { mutableStateOf("") }
     var phoneInput by remember { mutableStateOf("+251 ") }
-    var otpCode by remember { mutableStateOf("") }
-    var verificationId by remember { mutableStateOf<String?>(null) }
-    var resendToken by remember { mutableStateOf<PhoneAuthProvider.ForceResendingToken?>(null) }
-    var infoMessage by remember { mutableStateOf<String?>(null) }
+    var emailInput by remember { mutableStateOf("") }
+    var isBusinessAccount by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -114,7 +121,7 @@ fun GoogleAuthScreen(
             credentialManager = credentialManager,
             scope = scope,
             onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* Leave user on interactive Sign-In screen */ }
+            onUnauthenticated = { /* Leave user on interactive Sign-In / Sign-Up screen */ }
         )
     }
 
@@ -157,18 +164,18 @@ fun GoogleAuthScreen(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             AsyncImage(
                 model = R.drawable.ic_mella_brand_logo,
                 contentDescription = "Mella Logo",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(96.dp)
+                    .size(92.dp)
                     .clip(CircleShape)
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
             Text(
                 text = if (isAmharic) "ወደ ሜላ እንኳን በደህና መጡ" else "Welcome to Mella",
@@ -182,16 +189,16 @@ fun GoogleAuthScreen(
 
             Text(
                 text = if (isAmharic) {
-                    "በGoogle (ኢሜይል) ወይም በስልክ ቁጥርዎ በመግባት በአቅራቢያዎ ያሉ እቃዎችን በቀጥታ ያግኙ።"
+                    "ያለ SMS ኮድ ወይም የኢሜይል ማረጋገጫ በቀላሉ ይመዝገቡ ወይም በአንድ ንኪኪ ይግቡ።"
                 } else {
-                    "Sign in or create an account with Google (email) or your phone number to sync live across devices and web."
+                    "Sign up easily with your phone number or email — no SMS code or email verification required."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = InkSecondary,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -203,7 +210,7 @@ fun GoogleAuthScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(20.dp)
                 ) {
-                    // Segmented tab switcher: Google (Email) vs Phone Number
+                    // Segmented tab switcher: Sign In vs Quick Sign Up
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MellaSurfaceSubtle,
@@ -214,33 +221,31 @@ fun GoogleAuthScreen(
                             modifier = Modifier.padding(4.dp)
                         ) {
                             AuthMethodChip(
-                                label = if (isAmharic) "Google / ኢሜይል" else "Google / Email",
-                                icon = Icons.Filled.Email,
-                                selected = activeTab == AuthMethodTab.GOOGLE,
-                                testTag = "auth_tab_google",
+                                label = if (isAmharic) "ግባ" else "Sign In",
+                                icon = Icons.Filled.VerifiedUser,
+                                selected = activeTab == AuthMethodTab.SIGN_IN,
+                                testTag = "auth_tab_signin",
                                 onClick = {
-                                    activeTab = AuthMethodTab.GOOGLE
+                                    activeTab = AuthMethodTab.SIGN_IN
                                     errorMessage = null
-                                    infoMessage = null
                                 },
                                 modifier = Modifier.weight(1f)
                             )
                             AuthMethodChip(
-                                label = if (isAmharic) "ስልክ ቁጥር" else "Phone",
-                                icon = Icons.Filled.Phone,
-                                selected = activeTab == AuthMethodTab.PHONE,
-                                testTag = "auth_tab_phone",
+                                label = if (isAmharic) "ይመዝገቡ" else "Quick Sign Up",
+                                icon = Icons.Filled.PersonAdd,
+                                selected = activeTab == AuthMethodTab.QUICK_SIGN_UP,
+                                testTag = "auth_tab_signup",
                                 onClick = {
-                                    activeTab = AuthMethodTab.PHONE
+                                    activeTab = AuthMethodTab.QUICK_SIGN_UP
                                     errorMessage = null
-                                    infoMessage = null
                                 },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
-                    if (activeTab == AuthMethodTab.GOOGLE) {
+                    if (activeTab == AuthMethodTab.SIGN_IN) {
                         Spacer(Modifier.height(2.dp))
                         FeatureBullet(
                             icon = Icons.Filled.CloudDone,
@@ -256,8 +261,8 @@ fun GoogleAuthScreen(
                         Button(
                             onClick = {
                                 errorMessage = null
-                                infoMessage = null
                                 isLoading = true
+                                PendingSignupStore.clear(context)
                                 onGoogleSignInClicked(
                                     context = context,
                                     credentialManager = credentialManager,
@@ -301,244 +306,255 @@ fun GoogleAuthScreen(
 
                         OutlinedButton(
                             onClick = {
-                                activeTab = AuthMethodTab.PHONE
+                                activeTab = AuthMethodTab.QUICK_SIGN_UP
                                 errorMessage = null
-                                infoMessage = null
                             },
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, MellaBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .testTag("switch_to_phone_button")
+                                .testTag("switch_to_signup_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Phone,
+                                imageVector = Icons.Filled.PersonAdd,
                                 contentDescription = null,
                                 tint = InkPrimary,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (isAmharic) "በስልክ ቁጥር ይግቡ / ይመዝገቡ" else "Sign in / Sign up with Phone",
+                                text = if (isAmharic) "በስልክ ወይም በኢሜይል ይመዝገቡ" else "New user? Sign up with Phone or Email",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = InkPrimary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     } else {
-                        val activeVerificationId = verificationId
-                        if (activeVerificationId == null) {
+                        Surface(
+                            color = FreshEmeraldSoft,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
                                 text = if (isAmharic) {
-                                    "በስልክ ቁጥርዎ አዲስ መለያ ይፍጠሩ ወይም ይግቡ — ባለ 6 አሃዝ የSMS ኮድ እንልክልዎታለን።"
+                                    "የSMS ኮድ ወይም የኢሜይል ማረጋገጫ አያስፈልግም — መረጃዎን አስገብተው ወዲያውኑ ይጀምሩ።"
                                 } else {
-                                    "Enter your phone number to sign up or log in. We'll send a 6-digit SMS verification code."
+                                    "No SMS code or email verification needed — enter your details to get started right away."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = InkSecondary
+                                color = FreshEmerald,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             )
+                        }
 
-                            OutlinedTextField(
-                                value = phoneInput,
-                                onValueChange = {
-                                    phoneInput = it
-                                    errorMessage = null
-                                },
-                                label = { Text(if (isAmharic) "ስልክ ቁጥር" else "Phone number") },
-                                placeholder = { Text("+251 911 234 567") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("phone_number_input")
-                            )
+                        OutlinedTextField(
+                            value = fullName,
+                            onValueChange = { fullName = it; errorMessage = null },
+                            label = { Text(if (isAmharic) "ሙሉ ስም *" else "Full name *") },
+                            leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_name_input")
+                        )
 
-                            Button(
-                                onClick = {
-                                    errorMessage = null
-                                    infoMessage = null
-                                    isLoading = true
-                                    startPhoneNumberVerification(
-                                        context = context,
-                                        rawPhoneNumber = phoneInput,
-                                        scope = scope,
-                                        isAmharic = isAmharic,
-                                        onCodeSent = { vId, token ->
-                                            isLoading = false
-                                            verificationId = vId
-                                            resendToken = token
-                                            val normalized = normalizePhoneForFirebase(phoneInput)
-                                            infoMessage = if (isAmharic) {
-                                                "የማረጋገጫ ኮድ ወደ $normalized ተልኳል።"
-                                            } else {
-                                                "Verification code sent to $normalized."
-                                            }
-                                        },
-                                        onAuthSuccess = { user ->
-                                            isLoading = false
-                                            onAuthSuccess(user)
-                                        },
-                                        onAuthError = { msg ->
-                                            isLoading = false
-                                            errorMessage = msg
-                                        }
-                                    )
-                                },
-                                enabled = !isLoading,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FreshEmerald),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("send_otp_button")
-                            ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = if (isAmharic) "የSMS ኮድ ላክ" else "Send Verification Code",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        } else {
-                            if (infoMessage != null) {
+                        OutlinedTextField(
+                            value = storeName,
+                            onValueChange = { storeName = it; errorMessage = null },
+                            label = { Text(if (isAmharic) "የመደብር / ንግድ ስም (አማራጭ)" else "Store / Business name (optional)") },
+                            leadingIcon = { Icon(Icons.Filled.Storefront, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_store_input")
+                        )
+
+                        OutlinedTextField(
+                            value = phoneInput,
+                            onValueChange = { phoneInput = it; errorMessage = null },
+                            label = { Text(if (isAmharic) "ስልክ ቁጥር (SMS አይላክም)" else "Phone number (no SMS sent)") },
+                            placeholder = { Text("+251 911 234 567") },
+                            leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_phone_input")
+                        )
+
+                        OutlinedTextField(
+                            value = emailInput,
+                            onValueChange = { emailInput = it; errorMessage = null },
+                            label = { Text(if (isAmharic) "ኢሜይል (ማረጋገጫ አያስፈልግም)" else "Email address (no verification)") },
+                            placeholder = { Text("name@example.com") },
+                            leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signup_email_input")
+                        )
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = infoMessage!!,
+                                    text = if (isAmharic) "የንግድ / ሻጭ መለያ" else "Business / Seller account",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InkPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (isAmharic) "እቃዎችን እና አገልግሎቶችን ለመለጠፍ" else "Turn off for a personal buyer account",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = FreshEmerald,
-                                    fontWeight = FontWeight.Medium
+                                    color = InkSecondary
                                 )
                             }
-
-                            OutlinedTextField(
-                                value = otpCode,
-                                onValueChange = { next ->
-                                    if (next.length <= 6 && next.all { it.isDigit() }) {
-                                        otpCode = next
-                                        errorMessage = null
-                                    }
-                                },
-                                label = { Text(if (isAmharic) "ባለ 6 አሃዝ ኮድ" else "6-digit SMS code") },
-                                placeholder = { Text("123456") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("otp_code_input")
+                            Switch(
+                                checked = isBusinessAccount,
+                                onCheckedChange = { isBusinessAccount = it },
+                                modifier = Modifier.testTag("signup_business_switch")
                             )
+                        }
 
-                            Button(
-                                onClick = {
-                                    errorMessage = null
-                                    isLoading = true
-                                    verifyPhoneCode(
-                                        verificationId = activeVerificationId,
-                                        code = otpCode,
-                                        scope = scope,
-                                        isAmharic = isAmharic,
-                                        onAuthSuccess = { user ->
-                                            isLoading = false
-                                            onAuthSuccess(user)
-                                        },
-                                        onAuthError = { msg ->
-                                            isLoading = false
-                                            errorMessage = msg
-                                        }
-                                    )
-                                },
-                                enabled = !isLoading,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FreshEmerald),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("verify_otp_button")
-                            ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        text = if (isAmharic) "አረጋግጥ እና ግባ" else "Verify & Continue",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                        Button(
+                            onClick = {
+                                errorMessage = null
+                                val cleanName = fullName.trim()
+                                val rawPhone = phoneInput.trim()
+                                val hasPhoneDigits = rawPhone.any { it.isDigit() } &&
+                                    rawPhone.filter { it.isDigit() } != "251"
+                                val normalizedPhone = if (hasPhoneDigits) normalizePhoneForFirebase(rawPhone) else ""
+                                val cleanEmail = emailInput.trim()
 
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                TextButton(
-                                    enabled = !isLoading,
-                                    onClick = {
-                                        verificationId = null
-                                        otpCode = ""
-                                        errorMessage = null
-                                        infoMessage = null
-                                    },
-                                    modifier = Modifier.testTag("change_phone_button")
-                                ) {
-                                    Text(if (isAmharic) "ቁጥር ቀይር" else "Change number")
+                                if (cleanName.length < 2) {
+                                    errorMessage = if (isAmharic) "እባክዎ ሙሉ ስምዎን ያስገቡ።" else "Please enter your full name."
+                                    return@Button
                                 }
-                                TextButton(
-                                    enabled = !isLoading,
-                                    onClick = {
-                                        errorMessage = null
-                                        isLoading = true
-                                        startPhoneNumberVerification(
-                                            context = context,
-                                            rawPhoneNumber = phoneInput,
-                                            scope = scope,
-                                            isAmharic = isAmharic,
-                                            resendToken = resendToken,
-                                            onCodeSent = { vId, token ->
-                                                isLoading = false
-                                                verificationId = vId
-                                                resendToken = token
-                                                infoMessage = if (isAmharic) "አዲስ ኮድ ተልኳል።" else "A new SMS code was sent."
-                                            },
-                                            onAuthSuccess = { user ->
-                                                isLoading = false
-                                                onAuthSuccess(user)
-                                            },
-                                            onAuthError = { msg ->
-                                                isLoading = false
-                                                errorMessage = msg
-                                            }
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("resend_otp_button")
-                                ) {
-                                    Text(if (isAmharic) "ኮድ እንደገና ላክ" else "Resend code")
+                                if (normalizedPhone.isEmpty() && cleanEmail.isEmpty()) {
+                                    errorMessage = if (isAmharic) {
+                                        "እባክዎ ቢያንስ ስልክ ቁጥር ወይም ኢሜይል ያስገቡ።"
+                                    } else {
+                                        "Please enter at least a phone number or an email address."
+                                    }
+                                    return@Button
                                 }
+                                if (normalizedPhone.isNotEmpty() && !Regex("^\\+[1-9]\\d{7,14}$").matches(normalizedPhone)) {
+                                    errorMessage = if (isAmharic) {
+                                        "ትክክለኛ ስልክ ቁጥር ያስገቡ (ለምሳሌ 0911234567 ወይም +251 911 234 567)።"
+                                    } else {
+                                        "Enter a valid phone number (e.g. 0911234567 or +251 911 234 567)."
+                                    }
+                                    return@Button
+                                }
+                                if (cleanEmail.isNotEmpty() && !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                                    errorMessage = if (isAmharic) {
+                                        "ትክክለኛ የኢሜይል አድራሻ ያስገቡ።"
+                                    } else {
+                                        "Please enter a valid email address."
+                                    }
+                                    return@Button
+                                }
+
+                                val method = when {
+                                    normalizedPhone.isNotEmpty() && cleanEmail.isNotEmpty() -> "both"
+                                    normalizedPhone.isNotEmpty() -> "phone"
+                                    else -> "email"
+                                }
+                                PendingSignupStore.save(
+                                    context,
+                                    PendingSignupData(
+                                        displayName = cleanName,
+                                        storeName = storeName.trim().ifBlank { "$cleanName Store" },
+                                        phoneEt = normalizedPhone,
+                                        email = cleanEmail,
+                                        isBusinessAccount = isBusinessAccount,
+                                        signupMethod = method
+                                    )
+                                )
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onAuthSuccess = { user ->
+                                        isLoading = false
+                                        onAuthSuccess(user)
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    }
+                                )
+                            },
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = FreshEmerald),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("quick_signup_submit_button")
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = if (isAmharic) "መለያ ፍጠር እና ቀጥል" else "Save Details & Continue",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-                    }
 
-                    if (errorMessage != null) {
                         Text(
-                            text = errorMessage!!,
+                            text = if (isAmharic) {
+                                "Google መግቢያ አንድ ጊዜ ብቻ መለያዎን እና ማስታወቂያዎችዎን ለመጠበቅ ያገለግላል፤ ምንም የSMS ወይም የኢሜይል ኮድ አይላክም።"
+                            } else {
+                                "One-tap Google sign-in secures your account so your profile and listings stay protected across Android and web — no SMS or email code is sent."
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = CoralAlert,
+                            color = InkSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+
+                    if (errorMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = CoralAlert.copy(alpha = 0.1f),
+                            border = BorderStroke(1.dp, CoralAlert.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMessage!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CoralAlert,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp)
+                            )
+                        }
                     }
                 }
             }

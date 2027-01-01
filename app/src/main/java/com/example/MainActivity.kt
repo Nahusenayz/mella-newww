@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.MellaDatabase
 import com.example.data.local.PreferencesManager
 import com.example.data.remote.MellaFirestoreDataSource
+import com.example.data.remote.PendingSignupStore
 import com.example.data.remote.signOutGoogle
 import com.example.data.repository.MellaRepository
 import com.example.location.LocationHelper
@@ -74,12 +75,14 @@ class MainActivity : ComponentActivity() {
                                 val prefs = PreferencesManager(app)
                                 val repository = MellaRepository(roomDb.mellaDao(), prefs)
                                 val locationHelper = LocationHelper(app)
+                                val pendingSignup = PendingSignupStore.consume(app)
                                 MellaViewModel(
                                     repository = repository,
                                     locationHelper = locationHelper,
                                     cloud = cloud,
                                     currentUserId = user.uid,
-                                    firebaseUser = user
+                                    firebaseUser = user,
+                                    pendingSignup = pendingSignup
                                 )
                             }
                         }

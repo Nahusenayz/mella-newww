@@ -140,7 +140,7 @@
       <!-- REGISTERED USERS PANEL -->
       <section id="panel-users" class="card hidden">
         <div class="toolbar">
-          <input id="users-search" class="input" style="max-width:300px;" type="search" placeholder="Search name, store, phone, UID..." />
+          <input id="users-search" class="input" style="max-width:300px;" type="search" placeholder="Search name, store, phone, email, UID..." />
           <select id="users-status-filter" class="select" style="max-width:170px;">
             <option value="all">All Statuses</option>
             <option value="verified">Verified</option>
@@ -160,6 +160,8 @@
               <tr>
                 <th>User</th>
                 <th>Phone</th>
+                <th>Email</th>
+                <th>Signup</th>
                 <th>Type</th>
                 <th>Verification</th>
                 <th>Listings</th>
@@ -380,6 +382,10 @@
         <div>
           <label class="field-label" for="uf-phone">Phone (+251)</label>
           <input id="uf-phone" class="input" maxlength="30" placeholder="+251 911 234 567" />
+        </div>
+        <div>
+          <label class="field-label" for="uf-email">Email</label>
+          <input id="uf-email" class="input" type="email" maxlength="160" placeholder="name@example.com" />
         </div>
         <div class="form-row">
           <div>

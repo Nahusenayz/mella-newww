@@ -20,12 +20,12 @@
       </div>
       <img src="logo.png" alt="Mella Logo" class="auth-logo" />
       <h1 id="auth-heading">Welcome to Mella</h1>
-      <p id="auth-sub" class="auth-subtitle">Sign in or create an account with Google (email) or your phone number to sync live across devices and web.</p>
+      <p id="auth-sub" class="auth-subtitle">Sign up easily with your phone number or email — no SMS code or email verification required.</p>
 
       <div class="auth-card">
         <div class="auth-tabs">
-          <button id="tab-google" class="auth-tab active" type="button">Google / Email</button>
-          <button id="tab-phone" class="auth-tab" type="button">Phone</button>
+          <button id="tab-google" class="auth-tab active" type="button">Sign In</button>
+          <button id="tab-phone" class="auth-tab" type="button">Quick Sign Up</button>
         </div>
 
         <div id="panel-google" style="display:grid; gap:10px;">
@@ -41,28 +41,29 @@
             Continue with Google
           </button>
           <button id="btn-switch-phone" class="btn btn-outline" type="button" style="width:100%; height:48px;">
-            Sign in / Sign up with Phone
+            New user? Sign up with Phone or Email
           </button>
         </div>
 
-        <div id="panel-phone" class="hidden" style="display:grid; gap:10px;">
-          <div id="phone-step-send" style="display:grid; gap:10px;">
-            <p id="phone-hint" class="meta" style="line-height:1.45;">Enter your phone number to sign up or log in. We'll send a 6-digit SMS verification code.</p>
-            <input id="auth-phone-input" class="input" type="tel" placeholder="+251 911 234 567" value="+251 " autocomplete="tel" />
-            <div id="recaptcha-container"></div>
-            <button id="btn-send-otp" class="btn btn-green" type="button" style="width:100%; height:52px;">
-              Send Verification Code
-            </button>
+        <form id="panel-phone" class="hidden" style="display:grid; gap:10px;" novalidate>
+          <div style="background:var(--emerald-soft); color:var(--emerald); padding:10px 12px; border-radius:12px; font-size:0.84rem; font-weight:600; line-height:1.4;" id="signup-no-verify-note">
+            No SMS code or email verification needed — enter your details to get started right away.
           </div>
-          <div id="phone-step-verify" class="hidden" style="display:grid; gap:10px;">
-            <p id="phone-info" style="color:var(--emerald); font-size:0.86rem; font-weight:600;"></p>
-            <input id="auth-otp-input" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit SMS code" autocomplete="one-time-code" />
-            <button id="btn-verify-otp" class="btn btn-green" type="button" style="width:100%; height:52px;">
-              Verify &amp; Continue
-            </button>
-            <button id="btn-change-phone" class="btn btn-text" type="button">Change number</button>
-          </div>
-        </div>
+          <input id="signup-name-input" class="input" type="text" placeholder="Full name *" maxlength="80" autocomplete="name" required />
+          <input id="signup-store-input" class="input" type="text" placeholder="Store / Business name (optional)" maxlength="80" autocomplete="organization" />
+          <input id="signup-phone-input" class="input" type="tel" placeholder="Phone number (no SMS sent) e.g. +251 911 234 567" value="+251 " maxlength="30" autocomplete="tel" />
+          <input id="signup-email-input" class="input" type="email" placeholder="Email address (no verification) e.g. name@example.com" maxlength="160" autocomplete="email" />
+          <label style="display:flex; justify-content:space-between; align-items:center; font-size:0.88rem; padding:4px 2px; color:var(--ink);">
+            <span id="signup-biz-label">Business / Seller account</span>
+            <input id="signup-biz-check" type="checkbox" checked style="width:19px; height:19px; accent-color:var(--emerald);" />
+          </label>
+          <button id="btn-quick-signup" class="btn btn-green" type="submit" style="width:100%; height:52px;">
+            Save Details &amp; Continue
+          </button>
+          <p id="signup-helper-note" class="meta" style="text-align:center; line-height:1.4;">
+            One-tap Google sign-in secures your account so your profile and listings stay protected across Android and web — no SMS or email code is sent.
+          </p>
+        </form>
 
         <p id="auth-error" style="color:var(--danger); font-size:0.86rem; text-align:center;"></p>
       </div>

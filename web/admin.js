@@ -249,7 +249,7 @@ function getFilteredUsers() {
     if (tp === "business" && u.businessAccount === false) return false;
     if (tp === "personal" && u.businessAccount !== false) return false;
     if (q) {
-      const hay = `${u.displayName || ""} ${u.storeName || ""} ${u.phoneEt || ""} ${u.id || ""}`.toLowerCase();
+      const hay = `${u.displayName || ""} ${u.storeName || ""} ${u.phoneEt || ""} ${u.email || ""} ${u.signupMethod || ""} ${u.id || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -276,6 +276,8 @@ function renderUsers() {
           </div>
         </td>
         <td>${safeText(u.phoneEt || "—")}</td>
+        <td>${safeText(u.email || "—")}</td>
+        <td><span class="pill pill-subtle">${safeText(u.signupMethod === "both" ? "Phone + Email" : (u.signupMethod || "google"))}</span></td>
         <td><span class="pill ${u.businessAccount !== false ? "pill-violet" : "pill-subtle"}">${u.businessAccount !== false ? "Business" : "Personal"}</span></td>
         <td>${verificationPill(u.verificationStatus, u.verified)}</td>
         <td><strong>${ownedCount}</strong></td>
@@ -291,7 +293,7 @@ function renderUsers() {
         </td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="8" class="meta" style="text-align:center; padding:28px;">No registered users match this filter.</td></tr>`;
+  }).join("") || `<tr><td colspan="10" class="meta" style="text-align:center; padding:28px;">No registered users match this filter.</td></tr>`;
 
   document.querySelectorAll("[data-copy-uid]").forEach((b) => {
     b.onclick = async () => {
@@ -310,6 +312,7 @@ function renderUsers() {
       $("uf-name").value = u.displayName || "";
       $("uf-store").value = u.storeName || "";
       $("uf-phone").value = u.phoneEt || "";
+      $("uf-email").value = u.email || "";
       $("uf-status").value = u.verificationStatus || (u.verified ? "verified" : "pending");
       $("uf-business").checked = u.businessAccount !== false;
       $("uf-sync-listings").checked = true;
@@ -586,13 +589,14 @@ $("reviews-search").oninput = renderReviews;
 
 $("btn-export-users").onclick = () => {
   const rows = getFilteredUsers().map((u) => [
-    u.id, u.displayName || "", u.storeName || "", u.phoneEt || "",
+    u.id, u.displayName || "", u.storeName || "", u.phoneEt || "", u.email || "",
+    u.signupMethod || "google",
     u.businessAccount !== false ? "business" : "personal",
     u.verificationStatus || (u.verified ? "verified" : "pending"),
     listings.filter((l) => l.ownerId === u.id).length,
     formatShortDate(u.createdAt),
   ]);
-  downloadCsv("mella-users.csv", ["UID", "Display Name", "Store Name", "Phone", "Type", "Verification", "Listings", "Joined"], rows);
+  downloadCsv("mella-users.csv", ["UID", "Display Name", "Store Name", "Phone", "Email", "Signup Method", "Type", "Verification", "Listings", "Joined"], rows);
   toast("Exported mella-users.csv");
 };
 
@@ -690,6 +694,7 @@ $("admin-user-form").onsubmit = async (e) => {
       displayName: $("uf-name").value.trim().slice(0, 80) || "Mella User",
       storeName: $("uf-store").value.trim().slice(0, 80) || "My Store",
       phoneEt: normalizePhone($("uf-phone").value.trim()).slice(0, 30),
+      email: $("uf-email").value.trim().slice(0, 160),
       businessAccount: $("uf-business").checked,
       verified: isVer,
       verificationStatus: status,

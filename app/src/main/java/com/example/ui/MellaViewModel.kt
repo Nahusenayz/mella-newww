@@ -26,6 +26,7 @@ import com.example.data.model.haversineKm
 import com.example.data.model.isWithinEthiopia
 import com.example.data.model.nearestEthiopianLocation
 import com.example.data.remote.MellaFirestoreDataSource
+import com.example.data.remote.PendingSignupData
 import com.example.data.remote.unwrapFirestoreError
 import com.example.data.repository.MellaRepository
 import com.example.location.LocationHelper
@@ -104,7 +105,8 @@ class MellaViewModel(
     private val locationHelper: LocationHelper,
     private val cloud: MellaFirestoreDataSource? = null,
     private val currentUserId: String? = null,
-    private val firebaseUser: FirebaseUser? = null
+    private val firebaseUser: FirebaseUser? = null,
+    private val pendingSignup: PendingSignupData? = null
 ) : ViewModel() {
 
     private val isCloudMode: Boolean = cloud != null && !currentUserId.isNullOrBlank()
@@ -342,7 +344,7 @@ class MellaViewModel(
     init {
         if (isCloudMode && firebaseUser != null) {
             viewModelScope.launch {
-                cloud!!.ensureUserProfile(firebaseUser)
+                cloud!!.ensureUserProfile(firebaseUser, pendingSignup)
                 cloud.seedStarterListingIfEmpty(firebaseUser)
             }
         } else {

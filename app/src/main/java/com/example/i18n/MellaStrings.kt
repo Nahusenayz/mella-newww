@@ -75,7 +75,13 @@ data class MellaCopy(
     val localStorageNotice: String,
     val notificationsTitle: String,
     val markAllRead: String,
-    val conditionLabel: String
+    val conditionLabel: String,
+    val voiceSearch: String,
+    val listeningHint: String,
+    val micPermissionNeeded: String,
+    val voiceUnavailable: String,
+    val voiceNoSpeech: String,
+    val tryAgain: String
 )
 
 private val EnglishCopy = MellaCopy(
@@ -151,7 +157,13 @@ private val EnglishCopy = MellaCopy(
     localStorageNotice = "Live cloud sync active with Firebase Firestore. Listings, messages, and profile updates sync in real time across devices and web.",
     notificationsTitle = "Notifications",
     markAllRead = "Mark all read",
-    conditionLabel = "Condition"
+    conditionLabel = "Condition",
+    voiceSearch = "Voice search",
+    listeningHint = "Speak what you're looking for...",
+    micPermissionNeeded = "Microphone permission is needed for voice search.",
+    voiceUnavailable = "Voice recognition is not available on this device.",
+    voiceNoSpeech = "Didn't catch that. Tap the mic to try again.",
+    tryAgain = "Try again"
 )
 
 private val AmharicCopy = MellaCopy(
@@ -227,7 +239,13 @@ private val AmharicCopy = MellaCopy(
     localStorageNotice = "ከFirebase Firestore ጋር የቀጥታ ደመና ማመሳሰል ነቅቷል። ማስታወቂያዎች እና መልዕክቶች በሁሉም መሳሪያዎች እና ድህረ-ገጽ ላይ በቀጥታ ይመሳሰላሉ።",
     notificationsTitle = "ማሳወቂያዎች",
     markAllRead = "ሁሉንም አንብብ",
-    conditionLabel = "ሁኔታ"
+    conditionLabel = "ሁኔታ",
+    voiceSearch = "በድምጽ ይፈልጉ",
+    listeningHint = "የሚፈልጉትን ይናገሩ...",
+    micPermissionNeeded = "በድምጽ ለመፈለግ የማይክሮፎን ፈቃድ ያስፈልጋል።",
+    voiceUnavailable = "በዚህ መሳሪያ ላይ የድምጽ ማወቂያ አይገኝም።",
+    voiceNoSpeech = "አልተሰማም። እንደገና ለመሞከር ማይክሮፎኑን ይንኩ።",
+    tryAgain = "እንደገና ይሞክሩ"
 )
 
 fun mellaStrings(language: AppLanguage): MellaCopy =
