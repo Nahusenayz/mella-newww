@@ -12,10 +12,36 @@
     <div class="card auth-card">
       <img src="logo.png" alt="Mella logo" />
       <h1>Welcome to Mella</h1>
-      <p>Sign in with Google to browse nearby Ethiopian listings, save favorites, and publish in real time synced with Android.</p>
-      <button id="btn-google-signin" class="btn btn-green" style="width:100%; padding:13px 18px;">
-        Sign in with Google
-      </button>
+      <p>Sign in or create an account with Google (email) or your phone number to sync live with Android.</p>
+      <div class="auth-tabs">
+        <button id="tab-google" class="auth-tab active" type="button">Google / Email</button>
+        <button id="tab-phone" class="auth-tab" type="button">Phone Number</button>
+      </div>
+      <div id="panel-google" style="display:grid; gap:10px;">
+        <button id="btn-google-signin" class="btn btn-green" style="width:100%; padding:13px 18px;">
+          Continue with Google
+        </button>
+        <button id="btn-switch-phone" class="btn btn-outline" type="button" style="width:100%; padding:11px 16px;">
+          Sign in / Sign up with Phone
+        </button>
+      </div>
+      <div id="panel-phone" class="hidden" style="display:grid; gap:10px; text-align:left;">
+        <div id="phone-step-send" style="display:grid; gap:10px;">
+          <input id="auth-phone-input" class="input" type="tel" placeholder="+251 911 234 567" value="+251 " />
+          <div id="recaptcha-container"></div>
+          <button id="btn-send-otp" class="btn btn-green" type="button" style="width:100%; padding:13px 18px;">
+            Send Verification Code
+          </button>
+        </div>
+        <div id="phone-step-verify" class="hidden" style="display:grid; gap:10px;">
+          <p id="phone-info" style="color:var(--green); margin:0; font-size:0.86rem;"></p>
+          <input id="auth-otp-input" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit SMS code" />
+          <button id="btn-verify-otp" class="btn btn-green" type="button" style="width:100%; padding:13px 18px;">
+            Verify &amp; Continue
+          </button>
+          <button id="btn-change-phone" class="btn btn-outline btn-sm" type="button">Change number</button>
+        </div>
+      </div>
       <p id="auth-error" style="color:var(--danger); margin-top:12px; margin-bottom:0; font-size:0.88rem;"></p>
     </div>
   </div>
@@ -103,6 +129,8 @@
     import {
       getAuth,
       GoogleAuthProvider,
+      RecaptchaVerifier,
+      signInWithPhoneNumber,
       signInWithPopup,
       signOut,
       onAuthStateChanged,
@@ -307,7 +335,7 @@
       const id = "lst_" + crypto.randomUUID().slice(0, 12).replace(/-/g, "");
       await setDoc(doc(db, "listings", id), {
         ownerId: currentUser.uid,
-        ownerName: (currentUser.displayName || "Mella Seller") + " Store",
+        ownerName: (currentUser.displayName || currentUser.phoneNumber || "Mella Seller") + " Store",
         ownerVerified: false,
         categoryKey: $("f-category").value,
         titleEn: title,
@@ -348,6 +376,87 @@
       }
     };
 
+    let recaptchaVerifier = null;
+    let confirmationResult = null;
+
+    function normalizePhone(raw) {
+      const cleaned = (raw || "").trim().replace(/[\s\-()]+/g, "");
+      if (cleaned.startsWith("+")) return cleaned;
+      if (cleaned.startsWith("00")) return "+" + cleaned.slice(2);
+      if (cleaned.startsWith("251") && cleaned.length >= 12) return "+" + cleaned;
+      if (cleaned.startsWith("0") && cleaned.length === 10) return "+251" + cleaned.slice(1);
+      if (cleaned.length === 9 && (cleaned.startsWith("9") || cleaned.startsWith("7"))) return "+251" + cleaned;
+      return cleaned;
+    }
+
+    function selectAuthTab(mode) {
+      $("auth-error").textContent = "";
+      const isPhone = mode === "phone";
+      $("tab-google").classList.toggle("active", !isPhone);
+      $("tab-phone").classList.toggle("active", isPhone);
+      $("panel-google").classList.toggle("hidden", isPhone);
+      $("panel-phone").classList.toggle("hidden", !isPhone);
+    }
+
+    $("tab-google").onclick = () => selectAuthTab("google");
+    $("tab-phone").onclick = () => selectAuthTab("phone");
+    $("btn-switch-phone").onclick = () => selectAuthTab("phone");
+
+    $("btn-send-otp").onclick = async () => {
+      $("auth-error").textContent = "";
+      const phone = normalizePhone($("auth-phone-input").value);
+      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+        $("auth-error").textContent = "Enter a valid phone number (e.g. +251 911 234 567 or 0911234567).";
+        return;
+      }
+      try {
+        if (!recaptchaVerifier) {
+          recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
+        }
+        $("btn-send-otp").disabled = true;
+        confirmationResult = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
+        $("phone-step-send").classList.add("hidden");
+        $("phone-step-verify").classList.remove("hidden");
+        $("phone-info").textContent = `Verification code sent to ${phone}.`;
+      } catch (err) {
+        if (recaptchaVerifier) {
+          try { recaptchaVerifier.clear(); } catch (_) {}
+          recaptchaVerifier = null;
+        }
+        const msg = (err && err.message) || "";
+        $("auth-error").textContent = msg.includes("operation-not-allowed")
+          ? "Phone Sign-In isn't enabled yet. Turn it on in Firebase Console → Authentication → Sign-in method → Phone."
+          : msg || "Could not send verification code.";
+      } finally {
+        $("btn-send-otp").disabled = false;
+      }
+    };
+
+    $("btn-verify-otp").onclick = async () => {
+      $("auth-error").textContent = "";
+      const code = $("auth-otp-input").value.trim();
+      if (!confirmationResult || code.length < 6) {
+        $("auth-error").textContent = "Enter the 6-digit SMS verification code.";
+        return;
+      }
+      try {
+        $("btn-verify-otp").disabled = true;
+        await confirmationResult.confirm(code);
+      } catch (err) {
+        $("auth-error").textContent = err.message || "Invalid verification code.";
+      } finally {
+        $("btn-verify-otp").disabled = false;
+      }
+    };
+
+    $("btn-change-phone").onclick = () => {
+      confirmationResult = null;
+      $("auth-otp-input").value = "";
+      $("auth-error").textContent = "";
+      $("phone-step-verify").classList.add("hidden");
+      $("phone-step-send").classList.remove("hidden");
+    };
+
     $("btn-signout").onclick = () => signOut(auth);
 
     onAuthStateChanged(auth, (user) => {
@@ -363,7 +472,7 @@
 
       $("auth-view").classList.add("hidden");
       $("app-view").classList.remove("hidden");
-      $("user-label").textContent = user.displayName || user.email || "";
+      $("user-label").textContent = user.displayName || user.email || user.phoneNumber || "";
       renderCategories();
       updateHeaderLocation();
 

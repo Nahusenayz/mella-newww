@@ -167,12 +167,14 @@ class MellaFirestoreDataSource(
             val docRef = db.collection("users").document(user.uid)
             val snap = docRef.get().await()
             if (!snap.exists()) {
-                val safeName = user.displayName?.trim().takeUnless { it.isNullOrBlank() } ?: "Mella User"
+                val safeName = user.displayName?.trim().takeUnless { it.isNullOrBlank() }
+                    ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+                    ?: "Mella User"
                 val payload = mapOf(
                     "userId" to user.uid,
                     "displayName" to safeName.take(80),
                     "storeName" to "$safeName Store".take(80),
-                    "phoneEt" to "",
+                    "phoneEt" to (user.phoneNumber?.take(30) ?: ""),
                     "avatarUri" to (user.photoUrl?.toString()?.take(600) ?: ""),
                     "businessAccount" to true,
                     "verified" to false,

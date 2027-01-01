@@ -279,11 +279,14 @@ class MellaViewModel(
         sourceNotifications,
         sourceProfile
     ) { core, convs, txs, notifs, loadedProfile ->
-        val fallbackName = firebaseUser?.displayName?.takeIf { it.isNotBlank() } ?: "Selamawit"
+        val fallbackName = firebaseUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: firebaseUser?.phoneNumber?.takeIf { it.isNotBlank() }
+            ?: "Selamawit"
         val resolvedProfile = loadedProfile ?: UserProfileEntity(
             id = currentUserId ?: "local_user",
             displayName = fallbackName,
             storeName = "$fallbackName Store",
+            phoneEt = firebaseUser?.phoneNumber ?: "",
             avatarUri = firebaseUser?.photoUrl?.toString() ?: "",
             isVerified = false,
             verificationStatus = "pending"
@@ -291,7 +294,7 @@ class MellaViewModel(
         MellaUiState(
             isLoading = false,
             isCloudSynced = isCloudMode,
-            currentUserEmail = firebaseUser?.email ?: "",
+            currentUserEmail = firebaseUser?.email?.takeIf { it.isNotBlank() } ?: firebaseUser?.phoneNumber ?: "",
             language = core.language,
             activeLocation = core.activeLocation,
             resolvedPlaceShort = core.resolvedPlaceShort,
