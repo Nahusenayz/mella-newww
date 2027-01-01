@@ -29,10 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -97,6 +99,7 @@ fun ListingDetailScreen(
     onMessageSeller: () -> Unit,
     onSubmitReview: (Int, String) -> Unit,
     onSubmitReport: (String) -> Unit,
+    onEditOwnedListing: (() -> Unit)? = null,
     onDeleteOwnedListing: (() -> Unit)? = null
 ) {
     BackHandler { onBack() }
@@ -157,13 +160,60 @@ fun ListingDetailScreen(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "$title — ${formatEtb(listing.priceEtb, language)} (${listing.subCityEn}, ${listing.cityEn})\nhttps://diesel-nova-450412-f6.web.app/#listing/${listing.id}"
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, title))
+                                },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("detail_share_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Share,
+                                        contentDescription = "Share listing",
+                                        tint = InkPrimary
+                                    )
+                                }
+                            }
+                            if (onEditOwnedListing != null) {
+                                Surface(
+                                    onClick = onEditOwnedListing,
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    shadowElevation = 4.dp,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("detail_edit_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Edit,
+                                            contentDescription = "Edit listing",
+                                            tint = InkPrimary
+                                        )
+                                    }
+                                }
+                            }
                             if (onDeleteOwnedListing != null) {
                                 Surface(
                                     onClick = onDeleteOwnedListing,
                                     shape = CircleShape,
                                     color = Color.White.copy(alpha = 0.94f),
                                     shadowElevation = 4.dp,
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("detail_delete_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(

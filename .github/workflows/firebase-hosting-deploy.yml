@@ -1,0 +1,53 @@
+name: Deploy Mella Web to Firebase Hosting
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "web/**"
+      - "firebase.json"
+      - ".github/workflows/firebase-hosting-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  deploy-hosting:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check web JavaScript syntax
+        run: |
+          node --check web/firebase-config.js
+          node --check web/app.js
+          node --check web/admin.js
+
+      - name: Verify Firebase service account secret
+        env:
+          SA_NAMED: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIESEL_NOVA_450412_F6 }}
+          SA_GENERIC: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA_NAMED" ] && [ -z "$SA_GENERIC" ]; then
+            echo "::error::Missing Firebase service account secret. In Firebase Console -> Project settings -> Service accounts -> click 'Generate new private key', then add the downloaded JSON in GitHub Repo -> Settings -> Secrets and variables -> Actions as FIREBASE_SERVICE_ACCOUNT."
+            exit 1
+          fi
+
+      - name: Deploy to Firebase Hosting (live)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DIESEL_NOVA_450412_F6 || secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: diesel-nova-450412-f6

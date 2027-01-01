@@ -5,66 +5,179 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mella Admin Portal</title>
   <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Admin Sign-In -->
   <div id="admin-auth-view" class="auth-center">
-    <div class="card auth-card">
-      <img src="logo.png" alt="Mella logo" />
+    <div class="auth-wrap">
+      <img src="logo.png" alt="Mella logo" class="auth-logo" />
       <span class="pill pill-violet" style="margin-bottom:12px;">SEPARATE ADMIN PORTAL</span>
       <h1>Mella Admin Console</h1>
-      <p>Sign in with your authorized admin Google account to manage listings, verifications, featured items, and reports in real time.</p>
-      <button id="btn-admin-signin" class="btn btn-violet" style="width:100%; padding:13px 18px;">
-        Sign in with Google
-      </button>
-      <p id="admin-auth-error" style="color:var(--danger); margin-top:12px; margin-bottom:0; font-size:0.88rem;"></p>
+      <p class="auth-subtitle">Sign in with your authorized admin Google account to manage registered users, listings, verifications, reviews, and moderation reports in real time.</p>
+      <div class="auth-card">
+        <button id="btn-admin-signin" class="btn btn-violet" style="width:100%; height:52px;" type="button">
+          Sign in with Google
+        </button>
+        <a href="index.html" class="btn btn-outline" style="width:100%; height:46px;">Open Marketplace Storefront</a>
+        <p id="admin-auth-error" style="color:var(--danger); font-size:0.86rem; text-align:center;"></p>
+      </div>
     </div>
   </div>
 
+  <!-- Unauthorized Account Screen -->
   <div id="admin-denied-view" class="auth-center hidden">
-    <div class="card auth-card">
-      <img src="logo.png" alt="Mella logo" />
+    <div class="auth-wrap">
+      <img src="logo.png" alt="Mella logo" class="auth-logo" />
       <span class="pill pill-danger" style="margin-bottom:12px;">ACCESS DENIED</span>
       <h1>Admin Account Required</h1>
-      <p id="denied-email-msg">This Google account does not have administrator privileges in Firestore security rules.</p>
-      <button id="btn-denied-signout" class="btn btn-outline" style="width:100%;">Switch Account</button>
+      <p id="denied-email-msg" class="auth-subtitle">This Google account does not have administrator privileges in Firestore security rules.</p>
+      <div class="auth-card">
+        <button id="btn-denied-signout" class="btn btn-violet" style="width:100%;" type="button">Switch Google Account</button>
+        <a href="index.html" class="btn btn-outline" style="width:100%;">Return to Storefront</a>
+      </div>
     </div>
   </div>
 
-  <div id="admin-app-view" class="hidden">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <img src="logo.png" alt="Mella" />
-          <span>Mella Admin</span>
-          <span class="pill pill-green">Real-Time Firestore</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <a href="index.html" class="btn btn-outline btn-sm" style="text-decoration:none;">Storefront</a>
-          <button id="btn-admin-add" class="btn btn-violet btn-sm">+ Add Listing</button>
-          <span id="admin-user-label" class="meta"></span>
-          <button id="btn-admin-signout" class="btn btn-outline btn-sm">Log Out</button>
+  <!-- Authenticated Admin Shell -->
+  <div id="admin-app-view" class="admin-shell hidden">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <img src="logo.png" alt="Mella" />
+        <div>
+          <div style="font-weight:800; font-size:1.1rem;">Mella Admin</div>
+          <div style="font-size:0.72rem; opacity:0.75;">Live Firestore Console</div>
         </div>
       </div>
-    </header>
 
-    <main class="container">
-      <div class="kpi-grid">
-        <div class="kpi kpi-indigo"><h3 id="kpi-total">0</h3><span>Total Listings</span></div>
-        <div class="kpi kpi-green"><h3 id="kpi-active">0</h3><span>Active Live</span></div>
-        <div class="kpi kpi-teal"><h3 id="kpi-featured">0</h3><span>Featured</span></div>
-        <div class="kpi kpi-violet"><h3 id="kpi-reports">0</h3><span>Pending Reports</span></div>
+      <nav class="admin-nav" aria-label="Admin navigation">
+        <button class="admin-nav-btn active" data-admin-tab="overview" type="button">
+          <span>Overview</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="users" type="button">
+          <span>Registered Users</span>
+          <span class="admin-nav-count" id="nav-count-users">0</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="listings" type="button">
+          <span>All Listings</span>
+          <span class="admin-nav-count" id="nav-count-listings">0</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="reports" type="button">
+          <span>Reports</span>
+          <span class="admin-nav-count" id="nav-count-reports">0</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="reviews" type="button">
+          <span>Reviews</span>
+          <span class="admin-nav-count" id="nav-count-reviews">0</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="conversations" type="button">
+          <span>Conversations</span>
+          <span class="admin-nav-count" id="nav-count-convs">0</span>
+        </button>
+        <button class="admin-nav-btn" data-admin-tab="admins" type="button">
+          <span>Admins Registry</span>
+        </button>
+      </nav>
+
+      <div class="admin-footer-actions">
+        <div id="admin-user-label" style="font-size:0.76rem; opacity:0.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></div>
+        <a href="index.html" class="btn btn-sm" style="background:rgba(255,255,255,0.14); color:#fff;">Open Storefront</a>
+        <button id="btn-admin-signout" class="btn btn-sm" style="background:rgba(224,79,95,0.25); color:#fff;" type="button">Log Out</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="admin-topbar">
+        <div>
+          <h1 id="admin-page-heading">Overview</h1>
+          <p class="meta" id="admin-page-sub">Real-time operational metrics synced across Android and web</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="pill pill-green"><span class="live-green-dot"></span>Live Sync</span>
+          <button id="btn-admin-add-listing" class="btn btn-violet btn-sm" type="button">+ Add Listing</button>
+          <button id="btn-admin-signout-mobile" class="btn btn-outline btn-sm" type="button">Log Out</button>
+        </div>
       </div>
 
-      <div class="tabs">
-        <button id="tab-listings" class="btn btn-violet btn-sm">All Listings</button>
-        <button id="tab-reports" class="btn btn-outline btn-sm">Moderation Reports</button>
+      <div id="admin-sync-error" class="error-banner hidden" style="margin:0 0 16px;"></div>
+
+      <!-- KPI Grid (shown on Overview) -->
+      <div id="admin-kpi-grid" class="kpi-grid">
+        <div class="kpi kpi-indigo"><h3 id="kpi-users">0</h3><span>Registered Users</span></div>
+        <div class="kpi kpi-green"><h3 id="kpi-verified">0</h3><span>Verified Sellers</span></div>
+        <div class="kpi kpi-teal"><h3 id="kpi-active">0</h3><span>Active Listings</span></div>
+        <div class="kpi kpi-violet"><h3 id="kpi-featured">0</h3><span>Featured Listings</span></div>
+        <div class="kpi kpi-magenta"><h3 id="kpi-reports">0</h3><span>Pending Reports</span></div>
       </div>
 
-      <section id="panel-listings" class="card">
-        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-          <input id="admin-search" class="input" style="max-width:340px;" type="search" placeholder="Search title, seller, neighborhood..." />
-          <select id="admin-cat-filter" class="select" style="max-width:180px;">
+      <!-- OVERVIEW PANEL -->
+      <section id="panel-overview">
+        <div class="admin-overview-grid">
+          <div class="card">
+            <h2 style="font-size:1.1rem; font-weight:800; margin-bottom:14px;">Listings by Category</h2>
+            <div id="overview-category-bars"></div>
+          </div>
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h2 style="font-size:1.1rem; font-weight:800;">Pending Seller Verification</h2>
+              <button class="btn btn-text" id="btn-go-users" type="button">View all</button>
+            </div>
+            <div id="overview-pending-users" style="display:grid; gap:10px;"></div>
+          </div>
+          <div class="card" style="grid-column: 1 / -1;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h2 style="font-size:1.1rem; font-weight:800;">Recent Pending Reports</h2>
+              <button class="btn btn-text" id="btn-go-reports" type="button">View all</button>
+            </div>
+            <div id="overview-pending-reports" style="display:grid; gap:10px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- REGISTERED USERS PANEL -->
+      <section id="panel-users" class="card hidden">
+        <div class="toolbar">
+          <input id="users-search" class="input" style="max-width:300px;" type="search" placeholder="Search name, store, phone, UID..." />
+          <select id="users-status-filter" class="select" style="max-width:170px;">
+            <option value="all">All Statuses</option>
+            <option value="verified">Verified</option>
+            <option value="pending">Pending</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <select id="users-type-filter" class="select" style="max-width:160px;">
+            <option value="all">All Accounts</option>
+            <option value="business">Business</option>
+            <option value="personal">Personal</option>
+          </select>
+          <button id="btn-export-users" class="btn btn-outline btn-sm" type="button" style="margin-left:auto;">Export CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Phone</th>
+                <th>Type</th>
+                <th>Verification</th>
+                <th>Listings</th>
+                <th>Joined</th>
+                <th>UID</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ALL LISTINGS PANEL -->
+      <section id="panel-listings" class="card hidden">
+        <div class="toolbar">
+          <input id="admin-search" class="input" style="max-width:290px;" type="search" placeholder="Search title, seller, neighborhood..." />
+          <select id="admin-cat-filter" class="select" style="max-width:165px;">
             <option value="all">All Categories</option>
             <option value="products">Products</option>
             <option value="services">Services</option>
@@ -73,6 +186,14 @@
             <option value="businesses">Businesses</option>
             <option value="jobs">Jobs</option>
           </select>
+          <select id="admin-status-filter" class="select" style="max-width:155px;">
+            <option value="all">All Status</option>
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="removed">Removed</option>
+            <option value="featured">Featured Only</option>
+          </select>
+          <button id="btn-export-listings" class="btn btn-outline btn-sm" type="button" style="margin-left:auto;">Export CSV</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -91,7 +212,16 @@
         </div>
       </section>
 
+      <!-- MODERATION REPORTS PANEL -->
       <section id="panel-reports" class="card hidden">
+        <div class="toolbar">
+          <select id="reports-status-filter" class="select" style="max-width:180px;">
+            <option value="all">All Reports</option>
+            <option value="pending">Pending</option>
+            <option value="resolved">Resolved</option>
+            <option value="dismissed">Dismissed</option>
+          </select>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -99,11 +229,79 @@
                 <th>Listing</th>
                 <th>Reason</th>
                 <th>Reporter</th>
+                <th>Date</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody id="admin-reports-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- REVIEWS PANEL -->
+      <section id="panel-reviews" class="card hidden">
+        <div class="toolbar">
+          <input id="reviews-search" class="input" style="max-width:320px;" type="search" placeholder="Search review comment, author, listing..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Listing</th>
+                <th>Author</th>
+                <th>Rating</th>
+                <th>Comment</th>
+                <th>Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-reviews-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- CONVERSATIONS PANEL -->
+      <section id="panel-conversations" class="card hidden">
+        <p class="meta" style="margin-bottom:14px;">Oversight list of buyer–seller chat threads across Mella. Message content stays private unless moderated.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Listing</th>
+                <th>Peer Name</th>
+                <th>Participants</th>
+                <th>Last Activity</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="admin-convs-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ADMINS REGISTRY PANEL -->
+      <section id="panel-admins" class="card hidden">
+        <div class="sync-banner" style="margin-bottom:16px;">
+          <div>
+            <strong>Zero-Trust Admin Registry</strong><br />
+            For security, <code>/admins/{uid}</code> is locked to read-only in Firestore rules (<code>allow write: if false</code>). To add or remove admins, edit the <code>admins</code> collection directly inside Firebase Console using database <code>ai-studio-android-mella-4acf96fe-3d99-4879-8127-578fd2e3709e</code>.
+          </div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <div class="field-label">Bootstrapped Verified Admin Email</div>
+          <span class="pill pill-green">itsnz333@gmail.com</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Admin UID</th>
+                <th>Matched User Profile</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="admin-registry-tbody"></tbody>
           </table>
         </div>
       </section>
@@ -115,7 +313,7 @@
     <div class="modal">
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <h2 id="admin-modal-title">Add Listing</h2>
-        <button id="btn-admin-close-modal" class="btn btn-outline btn-sm">Close</button>
+        <button id="btn-admin-close-modal" class="btn btn-outline btn-sm" type="button">Close</button>
       </div>
       <form id="admin-listing-form" class="form-grid">
         <input type="hidden" id="af-id" />
@@ -137,7 +335,7 @@
           <input id="af-phone" class="input" placeholder="Phone (+251...)" maxlength="30" />
         </div>
         <div class="form-row">
-          <input id="af-subcity" class="input" placeholder="Neighborhood (e.g. Kotebe)" required maxlength="80" />
+          <input id="af-subcity" class="input" placeholder="Neighborhood (e.g. Bole)" required maxlength="80" />
           <select id="af-photo" class="select">
             <option value="coffee">Coffee Photo</option>
             <option value="apartment">Property Photo</option>
@@ -145,6 +343,7 @@
             <option value="habesha">Fashion Photo</option>
           </select>
         </div>
+        <input id="af-photo-url" class="input" type="url" maxlength="600" placeholder="Or custom https:// photo URL (optional)" />
         <div class="form-row">
           <select id="af-status" class="select">
             <option value="active">Active</option>
@@ -156,337 +355,67 @@
             <label><input type="checkbox" id="af-verified" /> Verified</label>
           </div>
         </div>
-        <button class="btn btn-violet" type="submit" style="padding:12px;">Save in Real Time</button>
+        <button class="btn btn-violet" type="submit" style="height:48px;">Save in Real Time</button>
       </form>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- Edit Registered User Modal -->
+  <div id="user-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2>Edit Registered User</h2>
+        <button id="btn-user-close-modal" class="btn btn-outline btn-sm" type="button">Close</button>
+      </div>
+      <form id="admin-user-form" class="form-grid">
+        <input type="hidden" id="uf-id" />
+        <div>
+          <label class="field-label" for="uf-name">Display Name</label>
+          <input id="uf-name" class="input" required maxlength="80" />
+        </div>
+        <div>
+          <label class="field-label" for="uf-store">Store Name</label>
+          <input id="uf-store" class="input" required maxlength="80" />
+        </div>
+        <div>
+          <label class="field-label" for="uf-phone">Phone (+251)</label>
+          <input id="uf-phone" class="input" maxlength="30" placeholder="+251 911 234 567" />
+        </div>
+        <div class="form-row">
+          <div>
+            <label class="field-label" for="uf-status">Verification Status</label>
+            <select id="uf-status" class="select">
+              <option value="pending">Pending</option>
+              <option value="verified">Verified</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; padding-top:24px; font-weight:600; font-size:0.88rem;">
+            <input type="checkbox" id="uf-business" /> Business Account
+          </label>
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--ink-2);">
+          <input type="checkbox" id="uf-sync-listings" checked /> Sync verification badge onto all of this user's listings
+        </label>
+        <button class="btn btn-violet" type="submit" style="height:48px;">Update User Profile</button>
+      </form>
+    </div>
+  </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import {
-      getAuth,
-      GoogleAuthProvider,
-      signInWithPopup,
-      signOut,
-      onAuthStateChanged,
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      onSnapshot,
-      doc,
-      getDoc,
-      setDoc,
-      updateDoc,
-      deleteDoc,
-      serverTimestamp,
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import {
-      FIREBASE_CONFIG,
-      FIRESTORE_DATABASE_ID,
-      ADMIN_EMAIL,
-      formatEtb,
-      safeText,
-    } from "./firebase-config.js";
+  <!-- Reusable Admin Confirm Modal -->
+  <div id="admin-confirm-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:420px;">
+      <h2 id="ac-title" style="margin-bottom:8px;">Confirm Action</h2>
+      <p id="ac-msg" class="meta" style="line-height:1.5; margin-bottom:18px;"></p>
+      <div style="display:flex; gap:10px;">
+        <button id="btn-ac-cancel" class="btn btn-outline btn-round" style="flex:1;" type="button">Cancel</button>
+        <button id="btn-ac-ok" class="btn btn-danger btn-round" style="flex:1;" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
 
-    const app = initializeApp(FIREBASE_CONFIG);
-    const auth = getAuth(app);
-    const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    let adminUser = null;
-    let listings = [];
-    let reports = [];
-    let unsubListings = null;
-    let unsubReports = null;
-
-    const $ = (id) => document.getElementById(id);
-    const toast = (msg) => {
-      const el = $("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 2500);
-    };
-
-    async function checkIsAdmin(user) {
-      if (user.email === ADMIN_EMAIL && user.emailVerified) return true;
-      try {
-        const snap = await getDoc(doc(db, "admins", user.uid));
-        return snap.exists();
-      } catch {
-        return false;
-      }
-    }
-
-    function updateKpis() {
-      $("kpi-total").textContent = listings.length;
-      $("kpi-active").textContent = listings.filter((l) => l.status === "active").length;
-      $("kpi-featured").textContent = listings.filter((l) => l.promoted).length;
-      $("kpi-reports").textContent = reports.filter((r) => r.status === "pending").length;
-    }
-
-    function renderListings() {
-      const q = $("admin-search").value.trim().toLowerCase();
-      const cat = $("admin-cat-filter").value;
-      const rows = listings.filter((l) => {
-        const catOk = cat === "all" || l.categoryKey === cat;
-        const qOk =
-          !q ||
-          (l.titleEn || "").toLowerCase().includes(q) ||
-          (l.ownerName || "").toLowerCase().includes(q) ||
-          (l.subCityEn || "").toLowerCase().includes(q);
-        return catOk && qOk;
-      });
-
-      $("admin-listings-tbody").innerHTML = rows
-        .map((l) => `
-          <tr>
-            <td>
-              <strong>${safeText(l.titleEn)}</strong>
-              <div class="meta">${safeText(l.categoryKey)}</div>
-            </td>
-            <td>
-              ${safeText(l.ownerName)}
-              ${l.ownerVerified ? `<span class="pill pill-green" style="margin-left:4px;">Verified</span>` : ""}
-            </td>
-            <td>${safeText(l.subCityEn || "")}, ${safeText(l.cityEn || "")}</td>
-            <td><strong>${safeText(formatEtb(l.priceEtb))}</strong></td>
-            <td>
-              <span class="pill ${l.status === "active" ? "pill-green" : "pill-danger"}">${safeText(l.status)}</span>
-              ${l.promoted ? `<span class="pill pill-magenta">Featured</span>` : ""}
-            </td>
-            <td>
-              <div class="row-actions">
-                <button class="btn btn-outline btn-sm" data-edit="${safeText(l.id)}">Edit</button>
-                <button class="btn btn-outline btn-sm" data-toggle-feat="${safeText(l.id)}">${l.promoted ? "Unfeature" : "Feature"}</button>
-                <button class="btn btn-outline btn-sm" data-toggle-ver="${safeText(l.id)}">${l.ownerVerified ? "Unverify" : "Verify"}</button>
-                <button class="btn btn-outline btn-sm" data-toggle-status="${safeText(l.id)}">${l.status === "active" ? "Pause" : "Activate"}</button>
-                <button class="btn btn-danger btn-sm" data-del="${safeText(l.id)}">Delete</button>
-              </div>
-            </td>
-          </tr>
-        `)
-        .join("") || `<tr><td colspan="6" class="meta" style="text-align:center; padding:28px;">No listings found.</td></tr>`;
-
-      document.querySelectorAll("[data-edit]").forEach((b) => {
-        b.onclick = () => {
-          const item = listings.find((x) => x.id === b.dataset.edit);
-          if (!item) return;
-          $("admin-modal-title").textContent = "Edit Listing";
-          $("af-id").value = item.id;
-          $("af-title").value = item.titleEn || "";
-          $("af-desc").value = item.descriptionEn || "";
-          $("af-price").value = item.priceEtb || 0;
-          $("af-category").value = item.categoryKey || "products";
-          $("af-owner").value = item.ownerName || "";
-          $("af-phone").value = item.phoneEt || "";
-          $("af-subcity").value = item.subCityEn || "Bole";
-          $("af-photo").value = ["coffee", "apartment", "vehicle", "habesha"].includes(item.photoKey) ? item.photoKey : "coffee";
-          $("af-status").value = item.status || "active";
-          $("af-promoted").checked = Boolean(item.promoted);
-          $("af-verified").checked = Boolean(item.ownerVerified);
-          $("admin-modal").classList.remove("hidden");
-        };
-      });
-
-      document.querySelectorAll("[data-toggle-feat]").forEach((b) => {
-        b.onclick = async () => {
-          const item = listings.find((x) => x.id === b.dataset.toggleFeat);
-          if (!item) return;
-          await updateDoc(doc(db, "listings", item.id), { promoted: !item.promoted, updatedAt: serverTimestamp() });
-          toast(item.promoted ? "Removed from Featured" : "Marked as Featured");
-        };
-      });
-
-      document.querySelectorAll("[data-toggle-ver]").forEach((b) => {
-        b.onclick = async () => {
-          const item = listings.find((x) => x.id === b.dataset.toggleVer);
-          if (!item) return;
-          await updateDoc(doc(db, "listings", item.id), { ownerVerified: !item.ownerVerified, updatedAt: serverTimestamp() });
-          toast(item.ownerVerified ? "Verification removed" : "Seller verified");
-        };
-      });
-
-      document.querySelectorAll("[data-toggle-status]").forEach((b) => {
-        b.onclick = async () => {
-          const item = listings.find((x) => x.id === b.dataset.toggleStatus);
-          if (!item) return;
-          const next = item.status === "active" ? "paused" : "active";
-          await updateDoc(doc(db, "listings", item.id), { status: next, updatedAt: serverTimestamp() });
-          toast(`Listing set to ${next}`);
-        };
-      });
-
-      document.querySelectorAll("[data-del]").forEach((b) => {
-        b.onclick = async () => {
-          if (!confirm("Delete this listing across all devices permanently?")) return;
-          await deleteDoc(doc(db, "listings", b.dataset.del));
-          toast("Listing deleted");
-        };
-      });
-    }
-
-    function renderReports() {
-      $("admin-reports-tbody").innerHTML = reports
-        .map((r) => `
-          <tr>
-            <td><strong>${safeText(r.listingTitle)}</strong></td>
-            <td>${safeText(r.reason)}</td>
-            <td>${safeText(r.reporterName)}</td>
-            <td><span class="pill ${r.status === "pending" ? "pill-danger" : "pill-green"}">${safeText(r.status)}</span></td>
-            <td>
-              <div class="row-actions">
-                ${r.status === "pending" ? `
-                  <button class="btn btn-green btn-sm" data-rep="${safeText(r.id)}" data-st="resolved">Resolve</button>
-                  <button class="btn btn-outline btn-sm" data-rep="${safeText(r.id)}" data-st="dismissed">Dismiss</button>
-                ` : `<span class="meta">Reviewed</span>`}
-              </div>
-            </td>
-          </tr>
-        `)
-        .join("") || `<tr><td colspan="5" class="meta" style="text-align:center; padding:28px;">No moderation reports yet.</td></tr>`;
-
-      document.querySelectorAll("[data-rep]").forEach((b) => {
-        b.onclick = async () => {
-          await updateDoc(doc(db, "reports", b.dataset.rep), {
-            status: b.dataset.st,
-            updatedAt: serverTimestamp(),
-          });
-          toast(`Report marked ${b.dataset.st}`);
-        };
-      });
-    }
-
-    $("tab-listings").onclick = () => {
-      $("tab-listings").className = "btn btn-violet btn-sm";
-      $("tab-reports").className = "btn btn-outline btn-sm";
-      $("panel-listings").classList.remove("hidden");
-      $("panel-reports").classList.add("hidden");
-    };
-
-    $("tab-reports").onclick = () => {
-      $("tab-reports").className = "btn btn-violet btn-sm";
-      $("tab-listings").className = "btn btn-outline btn-sm";
-      $("panel-reports").classList.remove("hidden");
-      $("panel-listings").classList.add("hidden");
-    };
-
-    $("admin-search").oninput = renderListings;
-    $("admin-cat-filter").onchange = renderListings;
-
-    $("btn-admin-add").onclick = () => {
-      $("admin-modal-title").textContent = "Add Listing";
-      $("admin-listing-form").reset();
-      $("af-id").value = "";
-      $("af-owner").value = "Mella Official";
-      $("af-subcity").value = "Bole";
-      $("af-status").value = "active";
-      $("admin-modal").classList.remove("hidden");
-    };
-
-    $("btn-admin-close-modal").onclick = () => $("admin-modal").classList.add("hidden");
-
-    $("admin-listing-form").onsubmit = async (e) => {
-      e.preventDefault();
-      if (!adminUser) return;
-      const existingId = $("af-id").value.trim();
-      const title = $("af-title").value.trim();
-      const desc = $("af-desc").value.trim();
-      const payload = {
-        ownerName: $("af-owner").value.trim(),
-        ownerVerified: $("af-verified").checked,
-        categoryKey: $("af-category").value,
-        titleEn: title,
-        titleAm: title,
-        descriptionEn: desc,
-        descriptionAm: desc,
-        priceEtb: Math.max(0, Math.round(Number($("af-price").value || 0))),
-        cityEn: "Addis Ababa",
-        cityAm: "አዲስ አበባ",
-        subCityEn: $("af-subcity").value.trim(),
-        subCityAm: $("af-subcity").value.trim(),
-        photoKey: $("af-photo").value,
-        phoneEt: $("af-phone").value.trim(),
-        promoted: $("af-promoted").checked,
-        status: $("af-status").value,
-        updatedAt: serverTimestamp(),
-      };
-
-      if (existingId) {
-        await updateDoc(doc(db, "listings", existingId), payload);
-        toast("Listing updated live");
-      } else {
-        const newId = "lst_" + crypto.randomUUID().slice(0, 12).replace(/-/g, "");
-        await setDoc(doc(db, "listings", newId), {
-          ...payload,
-          ownerId: adminUser.uid,
-          approxLat: 9.0054,
-          approxLng: 38.7867,
-          locationSource: "manual",
-          conditionKey: "new",
-          priceUnitEn: "",
-          priceUnitAm: "",
-          ratingAvg: 5.0,
-          reviewCount: 0,
-          createdAt: serverTimestamp(),
-        });
-        toast("Listing added live");
-      }
-      $("admin-modal").classList.add("hidden");
-    };
-
-    const doSignIn = async () => {
-      $("admin-auth-error").textContent = "";
-      try {
-        await signInWithPopup(auth, new GoogleAuthProvider());
-      } catch (err) {
-        $("admin-auth-error").textContent = err.message || "Sign-in failed";
-      }
-    };
-
-    $("btn-admin-signin").onclick = doSignIn;
-    $("btn-admin-signout").onclick = () => signOut(auth);
-    $("btn-denied-signout").onclick = () => signOut(auth);
-
-    onAuthStateChanged(auth, async (user) => {
-      adminUser = user;
-      if (unsubListings) { unsubListings(); unsubListings = null; }
-      if (unsubReports) { unsubReports(); unsubReports = null; }
-
-      if (!user) {
-        $("admin-auth-view").classList.remove("hidden");
-        $("admin-denied-view").classList.add("hidden");
-        $("admin-app-view").classList.add("hidden");
-        return;
-      }
-
-      const allowed = await checkIsAdmin(user);
-      if (!allowed) {
-        $("admin-auth-view").classList.add("hidden");
-        $("admin-app-view").classList.add("hidden");
-        $("admin-denied-view").classList.remove("hidden");
-        $("denied-email-msg").textContent = `${user.email} is not authorized as a Mella admin.`;
-        return;
-      }
-
-      $("admin-auth-view").classList.add("hidden");
-      $("admin-denied-view").classList.add("hidden");
-      $("admin-app-view").classList.remove("hidden");
-      $("admin-user-label").textContent = user.email || "";
-
-      unsubListings = onSnapshot(collection(db, "listings"), (snap) => {
-        listings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        updateKpis();
-        renderListings();
-      }, (err) => toast("Listings error: " + err.message));
-
-      unsubReports = onSnapshot(collection(db, "reports"), (snap) => {
-        reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        updateKpis();
-        renderReports();
-      }, (err) => toast("Reports error: " + err.message));
-    });
-  </script>
+  <script type="module" src="admin.js"></script>
 </body>
 </html>

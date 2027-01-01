@@ -187,6 +187,11 @@ fun MellaApp(
                                                 onSubmitReport = { reason ->
                                                     viewModel.submitReport(item.listing, reason)
                                                 },
+                                                onEditOwnedListing = if (item.listing.isUserOwned) {
+                                                    {
+                                                        subScreen = SubScreen.CreateOrEditListing(existingListingId = item.listing.id)
+                                                    }
+                                                } else null,
                                                 onDeleteOwnedListing = if (item.listing.isUserOwned) {
                                                     {
                                                         viewModel.deleteListing(item.listing.id)

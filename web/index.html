@@ -2,491 +2,166 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mella Marketplace — Ethiopia</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mella — Ethiopia Marketplace</title>
+  <meta name="description" content="Mella is a bilingual Ethiopian marketplace synced in real time across Android and web." />
   <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Auth Gate (mirrors GoogleAuthScreen.kt) -->
   <div id="auth-view" class="auth-center">
-    <div class="card auth-card">
-      <img src="logo.png" alt="Mella logo" />
-      <h1>Welcome to Mella</h1>
-      <p>Sign in or create an account with Google (email) or your phone number to sync live with Android.</p>
-      <div class="auth-tabs">
-        <button id="tab-google" class="auth-tab active" type="button">Google / Email</button>
-        <button id="tab-phone" class="auth-tab" type="button">Phone Number</button>
+    <div class="auth-wrap">
+      <div class="auth-lang-row">
+        <button id="auth-lang-btn" class="pill pill-magenta" type="button" style="cursor:pointer; padding:8px 14px;">አማ</button>
       </div>
-      <div id="panel-google" style="display:grid; gap:10px;">
-        <button id="btn-google-signin" class="btn btn-green" style="width:100%; padding:13px 18px;">
-          Continue with Google
-        </button>
-        <button id="btn-switch-phone" class="btn btn-outline" type="button" style="width:100%; padding:11px 16px;">
-          Sign in / Sign up with Phone
-        </button>
-      </div>
-      <div id="panel-phone" class="hidden" style="display:grid; gap:10px; text-align:left;">
-        <div id="phone-step-send" style="display:grid; gap:10px;">
-          <input id="auth-phone-input" class="input" type="tel" placeholder="+251 911 234 567" value="+251 " />
-          <div id="recaptcha-container"></div>
-          <button id="btn-send-otp" class="btn btn-green" type="button" style="width:100%; padding:13px 18px;">
-            Send Verification Code
+      <img src="logo.png" alt="Mella Logo" class="auth-logo" />
+      <h1 id="auth-heading">Welcome to Mella</h1>
+      <p id="auth-sub" class="auth-subtitle">Sign in or create an account with Google (email) or your phone number to sync live across devices and web.</p>
+
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button id="tab-google" class="auth-tab active" type="button">Google / Email</button>
+          <button id="tab-phone" class="auth-tab" type="button">Phone</button>
+        </div>
+
+        <div id="panel-google" style="display:grid; gap:10px;">
+          <div class="feature-bullet">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.18 9l1.41 1.41L10 17z"/></svg>
+            <span id="auth-bullet-1">Real-time sync across devices &amp; web</span>
+          </div>
+          <div class="feature-bullet">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            <span id="auth-bullet-2">Automatic GPS nearby discovery in Ethiopia</span>
+          </div>
+          <button id="btn-google-signin" class="btn btn-green" type="button" style="width:100%; height:52px; margin-top:4px;">
+            Continue with Google
+          </button>
+          <button id="btn-switch-phone" class="btn btn-outline" type="button" style="width:100%; height:48px;">
+            Sign in / Sign up with Phone
           </button>
         </div>
-        <div id="phone-step-verify" class="hidden" style="display:grid; gap:10px;">
-          <p id="phone-info" style="color:var(--green); margin:0; font-size:0.86rem;"></p>
-          <input id="auth-otp-input" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit SMS code" />
-          <button id="btn-verify-otp" class="btn btn-green" type="button" style="width:100%; padding:13px 18px;">
-            Verify &amp; Continue
-          </button>
-          <button id="btn-change-phone" class="btn btn-outline btn-sm" type="button">Change number</button>
+
+        <div id="panel-phone" class="hidden" style="display:grid; gap:10px;">
+          <div id="phone-step-send" style="display:grid; gap:10px;">
+            <p id="phone-hint" class="meta" style="line-height:1.45;">Enter your phone number to sign up or log in. We'll send a 6-digit SMS verification code.</p>
+            <input id="auth-phone-input" class="input" type="tel" placeholder="+251 911 234 567" value="+251 " autocomplete="tel" />
+            <div id="recaptcha-container"></div>
+            <button id="btn-send-otp" class="btn btn-green" type="button" style="width:100%; height:52px;">
+              Send Verification Code
+            </button>
+          </div>
+          <div id="phone-step-verify" class="hidden" style="display:grid; gap:10px;">
+            <p id="phone-info" style="color:var(--emerald); font-size:0.86rem; font-weight:600;"></p>
+            <input id="auth-otp-input" class="input" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit SMS code" autocomplete="one-time-code" />
+            <button id="btn-verify-otp" class="btn btn-green" type="button" style="width:100%; height:52px;">
+              Verify &amp; Continue
+            </button>
+            <button id="btn-change-phone" class="btn btn-text" type="button">Change number</button>
+          </div>
         </div>
+
+        <p id="auth-error" style="color:var(--danger); font-size:0.86rem; text-align:center;"></p>
       </div>
-      <p id="auth-error" style="color:var(--danger); margin-top:12px; margin-bottom:0; font-size:0.88rem;"></p>
     </div>
   </div>
 
-  <div id="app-view" class="hidden">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand">
-          <img src="logo.png" alt="Mella" />
-          <span>Mella</span>
-          <span class="pill pill-green">Live Sync</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <button id="btn-gps" class="btn btn-outline btn-sm">Use GPS</button>
-          <button id="btn-lang" class="btn btn-outline btn-sm">አማ</button>
-          <button id="btn-new-listing" class="btn btn-magenta btn-sm">+ New Listing</button>
-          <span id="user-label" class="meta"></span>
-          <button id="btn-signout" class="btn btn-outline btn-sm">Log Out</button>
-        </div>
-      </div>
-    </header>
-
-    <main class="container">
-      <div class="card" style="display:grid; gap:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
-          <div>
-            <div id="gps-badge" class="pill pill-violet">Bole, Addis Ababa</div>
-            <h1 id="discover-title" style="font-size:1.95rem; margin-top:8px;">Discover Bole</h1>
-          </div>
-          <div style="min-width:260px; flex:1; max-width:380px;">
-            <input id="search-input" class="input" type="search" placeholder="Search products, homes, cars..." />
-          </div>
-        </div>
-        <div id="category-chips" class="chips"></div>
-      </div>
-
-      <div id="listings-grid" class="grid-listings"></div>
-      <div id="empty-state" class="card hidden" style="margin-top:18px; text-align:center; padding:40px;">
-        <h3>No listings match yet</h3>
-        <p class="meta" style="margin-top:6px;">Try another category or publish the first listing near you.</p>
-      </div>
-    </main>
+  <!-- Authenticated App Shell (mirrors MellaApp.kt across Mobile + Desktop) -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="nav-rail" id="nav-rail" aria-label="Main navigation"></aside>
+    <main class="app-main" id="app-main"></main>
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Bottom navigation"></nav>
   </div>
 
-  <!-- Create Listing Modal -->
-  <div id="listing-modal" class="modal-backdrop hidden">
+  <!-- Filter & Sort Modal Sheet -->
+  <div id="filter-modal" class="modal-backdrop hidden">
     <div class="modal">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h2>Publish Listing</h2>
-        <button id="btn-close-modal" class="btn btn-outline btn-sm">Close</button>
+      <div class="sheet-handle"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 id="filter-title">Filter &amp; Sort</h2>
+        <button class="btn btn-outline btn-sm" id="btn-close-filter" type="button">Close</button>
       </div>
-      <form id="listing-form" class="form-grid">
-        <input id="f-title" class="input" placeholder="Listing title" required maxlength="120" />
-        <textarea id="f-desc" class="textarea" placeholder="Description" maxlength="2000"></textarea>
-        <div class="form-row">
-          <input id="f-price" class="input" type="number" min="0" placeholder="Price (ETB)" required />
-          <select id="f-category" class="select">
-            <option value="products">Products</option>
-            <option value="services">Services</option>
-            <option value="properties">Properties</option>
-            <option value="vehicles">Vehicles</option>
-            <option value="businesses">Businesses</option>
-            <option value="jobs">Jobs</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <select id="f-location" class="select"></select>
-          <select id="f-photo" class="select">
-            <option value="coffee">Coffee Photo</option>
-            <option value="apartment">Property Photo</option>
-            <option value="vehicle">Vehicle Photo</option>
-            <option value="habesha">Fashion Photo</option>
-          </select>
-        </div>
-        <input id="f-phone" class="input" placeholder="Phone (+251 911 234 567)" maxlength="30" />
-        <button class="btn btn-green" type="submit" style="padding:12px;">Publish Live</button>
-      </form>
+      <p class="meta" style="font-weight:700; margin-bottom:8px;">Sort by</p>
+      <div id="filter-sort-chips" class="chips" style="margin-bottom:16px;"></div>
+      <label class="meta" style="font-weight:700; display:block; margin-bottom:6px;">
+        Discovery radius: <span id="filter-radius-val">25 km</span>
+      </label>
+      <input id="filter-radius-slider" type="range" min="2" max="50" value="25" style="width:100%; accent-color:var(--magenta); margin-bottom:16px;" />
+      <label class="meta" style="font-weight:700; display:block; margin-bottom:6px;">Maximum price (ETB)</label>
+      <input id="filter-max-price" class="input" type="number" min="0" placeholder="Optional max price" />
+      <div style="display:flex; gap:12px; margin-top:20px;">
+        <button class="btn btn-outline btn-round" id="btn-reset-filters" style="flex:1;" type="button">Reset</button>
+        <button class="btn btn-magenta btn-round" id="btn-apply-filters" style="flex:1;" type="button">Apply</button>
+      </div>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <!-- Notifications Modal Sheet -->
+  <div id="notif-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sheet-handle"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h2 id="notif-title">Notifications</h2>
+        <button class="btn btn-text" id="btn-mark-all-read" type="button">Mark all read</button>
+      </div>
+      <div id="notif-list" style="display:grid; gap:10px;"></div>
+      <button class="btn btn-outline btn-round" id="btn-close-notif" style="width:100%; margin-top:14px;" type="button">Close</button>
+    </div>
+  </div>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import {
-      getAuth,
-      GoogleAuthProvider,
-      RecaptchaVerifier,
-      signInWithPhoneNumber,
-      signInWithPopup,
-      signOut,
-      onAuthStateChanged,
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      query,
-      where,
-      onSnapshot,
-      doc,
-      setDoc,
-      deleteDoc,
-      addDoc,
-      serverTimestamp,
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import {
-      FIREBASE_CONFIG,
-      FIRESTORE_DATABASE_ID,
-      CATEGORIES,
-      ETHIOPIAN_LOCATIONS,
-      haversineKm,
-      formatEtb,
-      safeText,
-      photoPlaceholder,
-    } from "./firebase-config.js";
+  <!-- Radar Location Picker Modal Sheet -->
+  <div id="location-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sheet-handle"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 id="location-title">Choose Ethiopian city / area</h2>
+        <button class="btn btn-outline btn-sm" id="btn-close-location" type="button">Close</button>
+      </div>
+      <button class="btn btn-outline" id="btn-modal-gps" type="button" style="width:100%; color:var(--magenta); margin-bottom:14px;">
+        Use current GPS
+      </button>
+      <label class="meta" style="font-weight:700; display:block; margin-bottom:6px;">
+        Discovery radius: <span id="loc-radius-val">25 km</span>
+      </label>
+      <input id="loc-radius-slider" type="range" min="2" max="50" value="25" style="width:100%; accent-color:var(--magenta); margin-bottom:14px;" />
+      <div id="location-list" style="display:grid; gap:8px; max-height:280px; overflow-y:auto;"></div>
+    </div>
+  </div>
 
-    const app = initializeApp(FIREBASE_CONFIG);
-    const auth = getAuth(app);
-    const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+  <!-- Report Listing Modal -->
+  <div id="report-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="sheet-handle"></div>
+      <h2 style="margin-bottom:10px;">Report listing</h2>
+      <p class="meta" style="margin-bottom:10px;">Help keep Mella safe. Our moderation team reviews every report in the Admin Portal.</p>
+      <textarea id="report-reason" class="textarea" placeholder="Tell moderators what looks wrong..." maxlength="1000"></textarea>
+      <div style="display:flex; gap:10px; margin-top:16px;">
+        <button class="btn btn-outline btn-round" id="btn-cancel-report" style="flex:1;" type="button">Cancel</button>
+        <button class="btn btn-danger btn-round" id="btn-submit-report" style="flex:1;" type="button">Submit Report</button>
+      </div>
+    </div>
+  </div>
 
-    let currentUser = null;
-    let listings = [];
-    let favorites = new Set();
-    let activeCategory = "all";
-    let lang = "en";
-    let userOrigin = { area: "Bole", city: "Addis Ababa", lat: 8.9974, lng: 38.7867, source: "manual" };
-    let unsubListings = null;
-    let unsubFavs = null;
+  <!-- Reusable In-App Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:420px;">
+      <h2 id="confirm-title" style="margin-bottom:8px;">Are you sure?</h2>
+      <p id="confirm-message" class="meta" style="line-height:1.5; margin-bottom:18px;"></p>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-outline btn-round" id="btn-confirm-cancel" style="flex:1;" type="button">Cancel</button>
+        <button class="btn btn-danger btn-round" id="btn-confirm-ok" style="flex:1;" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
 
-    const $ = (id) => document.getElementById(id);
-    const showToast = (msg) => {
-      const el = $("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 2600);
-    };
+  <!-- Hidden Profile Avatar File Input -->
+  <input id="avatar-file-input" type="file" accept="image/*" class="hidden" />
 
-    // Populate location dropdown
-    $("f-location").innerHTML = ETHIOPIAN_LOCATIONS.map(
-      (loc) => `<option value="${loc.id}">${loc.areaEn}, ${loc.cityEn}</option>`
-    ).join("");
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    function renderCategories() {
-      $("category-chips").innerHTML = CATEGORIES.map((c) => {
-        const label = lang === "am" ? c.labelAm : c.labelEn;
-        return `<button class="chip ${activeCategory === c.key ? "active" : ""}" data-cat="${c.key}">${safeText(label)}</button>`;
-      }).join("");
-      document.querySelectorAll("[data-cat]").forEach((btn) => {
-        btn.onclick = () => {
-          activeCategory = btn.dataset.cat;
-          renderCategories();
-          renderListings();
-        };
-      });
-    }
-
-    function renderListings() {
-      const q = $("search-input").value.trim().toLowerCase();
-      const filtered = listings
-        .filter((l) => {
-          const catOk = activeCategory === "all" || l.categoryKey === activeCategory;
-          const qOk =
-            !q ||
-            (l.titleEn || "").toLowerCase().includes(q) ||
-            (l.subCityEn || "").toLowerCase().includes(q) ||
-            (l.descriptionEn || "").toLowerCase().includes(q);
-          return catOk && qOk;
-        })
-        .map((l) => ({
-          ...l,
-          distanceKm: haversineKm(userOrigin.lat, userOrigin.lng, l.approxLat || 9.0, l.approxLng || 38.78),
-        }))
-        .sort((a, b) => (b.promoted ? 1 : 0) - (a.promoted ? 1 : 0) || a.distanceKm - b.distanceKm);
-
-      $("empty-state").classList.toggle("hidden", filtered.length > 0);
-      $("listings-grid").innerHTML = filtered
-        .map((l) => {
-          const isFav = favorites.has(l.id);
-          const title = lang === "am" ? (l.titleAm || l.titleEn) : l.titleEn;
-          const img = photoPlaceholder(l.photoKey);
-          return `
-            <article class="card listing-card">
-              <div class="listing-img-wrap">
-                <img src="${img}" alt="${safeText(title)}" />
-                ${l.promoted ? `<span class="pill pill-magenta listing-badge">Featured</span>` : ""}
-              </div>
-              <div class="listing-body">
-                <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
-                  <strong style="font-size:1rem;">${safeText(title)}</strong>
-                  ${l.ownerVerified ? `<span class="pill pill-green">Verified</span>` : ""}
-                </div>
-                <div class="price">${safeText(formatEtb(l.priceEtb))} ${safeText(l.priceUnitEn || "")}</div>
-                <div class="meta">${safeText(l.subCityEn || "")}, ${safeText(l.cityEn || "")} · ${l.distanceKm} km</div>
-                <div class="meta">${safeText(l.ownerName || "")} ${l.phoneEt ? "· " + safeText(l.phoneEt) : ""}</div>
-                <div class="row-actions" style="margin-top:auto; padding-top:10px;">
-                  <button class="btn btn-outline btn-sm" data-fav="${safeText(l.id)}">${isFav ? "Saved" : "Save"}</button>
-                  <button class="btn btn-outline btn-sm" data-report="${safeText(l.id)}" data-title="${safeText(l.titleEn)}">Report</button>
-                </div>
-              </div>
-            </article>
-          `;
-        })
-        .join("");
-
-      document.querySelectorAll("[data-fav]").forEach((btn) => {
-        btn.onclick = async () => {
-          if (!currentUser) return;
-          const id = btn.dataset.fav;
-          const ref = doc(db, "users", currentUser.uid, "favorites", id);
-          if (favorites.has(id)) {
-            await deleteDoc(ref);
-            showToast("Removed from saved");
-          } else {
-            await setDoc(ref, { listingId: id, savedAt: serverTimestamp() });
-            showToast("Saved to favorites");
-          }
-        };
-      });
-
-      document.querySelectorAll("[data-report]").forEach((btn) => {
-        btn.onclick = async () => {
-          if (!currentUser) return;
-          const reason = prompt(`Report "${btn.dataset.title}" — what looks wrong?`);
-          if (!reason || !reason.trim()) return;
-          await addDoc(collection(db, "reports"), {
-            listingId: btn.dataset.report,
-            listingTitle: btn.dataset.title,
-            reason: reason.trim().slice(0, 1000),
-            reporterId: currentUser.uid,
-            reporterName: currentUser.displayName || "Web User",
-            status: "pending",
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          showToast("Report sent to Admin Portal");
-        };
-      });
-    }
-
-    function updateHeaderLocation() {
-      $("discover-title").textContent = (lang === "am" ? "ያስሱ " : "Discover ") + userOrigin.area;
-      $("gps-badge").textContent =
-        userOrigin.source === "gps"
-          ? `GPS · ${userOrigin.area}, ${userOrigin.city}`
-          : `${userOrigin.area}, ${userOrigin.city}`;
-    }
-
-    $("btn-gps").onclick = () => {
-      if (!navigator.geolocation) {
-        showToast("Geolocation is not supported in this browser");
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          const nearest = ETHIOPIAN_LOCATIONS.reduce((best, loc) =>
-            haversineKm(lat, lng, loc.lat, loc.lng) < haversineKm(lat, lng, best.lat, best.lng) ? loc : best
-          );
-          userOrigin = { area: nearest.areaEn, city: nearest.cityEn, lat, lng, source: "gps" };
-          updateHeaderLocation();
-          renderListings();
-          showToast(`GPS locked near ${nearest.areaEn}`);
-        },
-        () => showToast("Allow location access to sort listings nearby"),
-        { enableHighAccuracy: true }
-      );
-    };
-
-    $("btn-lang").onclick = () => {
-      lang = lang === "en" ? "am" : "en";
-      $("btn-lang").textContent = lang === "en" ? "አማ" : "EN";
-      updateHeaderLocation();
-      renderCategories();
-      renderListings();
-    };
-
-    $("search-input").oninput = renderListings;
-    $("btn-new-listing").onclick = () => $("listing-modal").classList.remove("hidden");
-    $("btn-close-modal").onclick = () => $("listing-modal").classList.add("hidden");
-
-    $("listing-form").onsubmit = async (e) => {
-      e.preventDefault();
-      if (!currentUser) return;
-      const loc = ETHIOPIAN_LOCATIONS.find((l) => l.id === $("f-location").value) || ETHIOPIAN_LOCATIONS[0];
-      const lat = userOrigin.source === "gps" ? userOrigin.lat : loc.lat;
-      const lng = userOrigin.source === "gps" ? userOrigin.lng : loc.lng;
-      const area = userOrigin.source === "gps" ? userOrigin.area : loc.areaEn;
-      const title = $("f-title").value.trim();
-      const desc = $("f-desc").value.trim();
-      const id = "lst_" + crypto.randomUUID().slice(0, 12).replace(/-/g, "");
-      await setDoc(doc(db, "listings", id), {
-        ownerId: currentUser.uid,
-        ownerName: (currentUser.displayName || currentUser.phoneNumber || "Mella Seller") + " Store",
-        ownerVerified: false,
-        categoryKey: $("f-category").value,
-        titleEn: title,
-        titleAm: title,
-        descriptionEn: desc,
-        descriptionAm: desc,
-        priceEtb: Math.max(0, Math.round(Number($("f-price").value || 0))),
-        priceUnitEn: "",
-        priceUnitAm: "",
-        conditionKey: "new",
-        cityEn: loc.cityEn,
-        cityAm: loc.cityEn,
-        subCityEn: area,
-        subCityAm: area,
-        approxLat: lat,
-        approxLng: lng,
-        locationSource: userOrigin.source,
-        photoKey: $("f-photo").value,
-        phoneEt: $("f-phone").value.trim(),
-        ratingAvg: 5.0,
-        reviewCount: 0,
-        promoted: false,
-        status: "active",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      $("listing-form").reset();
-      $("listing-modal").classList.add("hidden");
-      showToast("Published live to Android & Web!");
-    };
-
-    $("btn-google-signin").onclick = async () => {
-      $("auth-error").textContent = "";
-      try {
-        await signInWithPopup(auth, new GoogleAuthProvider());
-      } catch (err) {
-        $("auth-error").textContent = err.message || "Google Sign-In failed.";
-      }
-    };
-
-    let recaptchaVerifier = null;
-    let confirmationResult = null;
-
-    function normalizePhone(raw) {
-      const cleaned = (raw || "").trim().replace(/[\s\-()]+/g, "");
-      if (cleaned.startsWith("+")) return cleaned;
-      if (cleaned.startsWith("00")) return "+" + cleaned.slice(2);
-      if (cleaned.startsWith("251") && cleaned.length >= 12) return "+" + cleaned;
-      if (cleaned.startsWith("0") && cleaned.length === 10) return "+251" + cleaned.slice(1);
-      if (cleaned.length === 9 && (cleaned.startsWith("9") || cleaned.startsWith("7"))) return "+251" + cleaned;
-      return cleaned;
-    }
-
-    function selectAuthTab(mode) {
-      $("auth-error").textContent = "";
-      const isPhone = mode === "phone";
-      $("tab-google").classList.toggle("active", !isPhone);
-      $("tab-phone").classList.toggle("active", isPhone);
-      $("panel-google").classList.toggle("hidden", isPhone);
-      $("panel-phone").classList.toggle("hidden", !isPhone);
-    }
-
-    $("tab-google").onclick = () => selectAuthTab("google");
-    $("tab-phone").onclick = () => selectAuthTab("phone");
-    $("btn-switch-phone").onclick = () => selectAuthTab("phone");
-
-    $("btn-send-otp").onclick = async () => {
-      $("auth-error").textContent = "";
-      const phone = normalizePhone($("auth-phone-input").value);
-      if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
-        $("auth-error").textContent = "Enter a valid phone number (e.g. +251 911 234 567 or 0911234567).";
-        return;
-      }
-      try {
-        if (!recaptchaVerifier) {
-          recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", { size: "invisible" });
-        }
-        $("btn-send-otp").disabled = true;
-        confirmationResult = await signInWithPhoneNumber(auth, phone, recaptchaVerifier);
-        $("phone-step-send").classList.add("hidden");
-        $("phone-step-verify").classList.remove("hidden");
-        $("phone-info").textContent = `Verification code sent to ${phone}.`;
-      } catch (err) {
-        if (recaptchaVerifier) {
-          try { recaptchaVerifier.clear(); } catch (_) {}
-          recaptchaVerifier = null;
-        }
-        const msg = (err && err.message) || "";
-        $("auth-error").textContent = msg.includes("operation-not-allowed")
-          ? "Phone Sign-In isn't enabled yet. Turn it on in Firebase Console → Authentication → Sign-in method → Phone."
-          : msg || "Could not send verification code.";
-      } finally {
-        $("btn-send-otp").disabled = false;
-      }
-    };
-
-    $("btn-verify-otp").onclick = async () => {
-      $("auth-error").textContent = "";
-      const code = $("auth-otp-input").value.trim();
-      if (!confirmationResult || code.length < 6) {
-        $("auth-error").textContent = "Enter the 6-digit SMS verification code.";
-        return;
-      }
-      try {
-        $("btn-verify-otp").disabled = true;
-        await confirmationResult.confirm(code);
-      } catch (err) {
-        $("auth-error").textContent = err.message || "Invalid verification code.";
-      } finally {
-        $("btn-verify-otp").disabled = false;
-      }
-    };
-
-    $("btn-change-phone").onclick = () => {
-      confirmationResult = null;
-      $("auth-otp-input").value = "";
-      $("auth-error").textContent = "";
-      $("phone-step-verify").classList.add("hidden");
-      $("phone-step-send").classList.remove("hidden");
-    };
-
-    $("btn-signout").onclick = () => signOut(auth);
-
-    onAuthStateChanged(auth, (user) => {
-      currentUser = user;
-      if (unsubListings) { unsubListings(); unsubListings = null; }
-      if (unsubFavs) { unsubFavs(); unsubFavs = null; }
-
-      if (!user) {
-        $("auth-view").classList.remove("hidden");
-        $("app-view").classList.add("hidden");
-        return;
-      }
-
-      $("auth-view").classList.add("hidden");
-      $("app-view").classList.remove("hidden");
-      $("user-label").textContent = user.displayName || user.email || user.phoneNumber || "";
-      renderCategories();
-      updateHeaderLocation();
-
-      const activeQuery = query(collection(db, "listings"), where("status", "==", "active"));
-      unsubListings = onSnapshot(activeQuery, (snap) => {
-        listings = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderListings();
-      }, (err) => showToast("Sync error: " + err.message));
-
-      unsubFavs = onSnapshot(collection(db, "users", user.uid, "favorites"), (snap) => {
-        favorites = new Set(snap.docs.map((d) => d.id));
-        renderListings();
-      });
-    });
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
